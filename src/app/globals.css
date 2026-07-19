@@ -1,0 +1,139 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Bebas+Neue&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 10 10 15;
+    --foreground: 255 255 255;
+  }
+
+  * {
+    @apply border-white/10;
+  }
+
+  body {
+    @apply bg-dark-900 text-white antialiased;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  html,
+  body {
+    @apply overflow-x-hidden;
+    max-width: 100%;
+  }
+
+  h1, h2, h3 {
+    @apply font-bold tracking-tight;
+  }
+
+  ::-webkit-scrollbar {
+    @apply w-1.5;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-dark-800;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-brand-600 rounded-full;
+  }
+}
+
+@layer components {
+  .live-dot {
+    @apply inline-block w-2 h-2 rounded-full bg-green-400 animate-pulse;
+  }
+
+  .card {
+    @apply bg-dark-700 border border-white/5 rounded-2xl p-5;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
+           bg-brand-600 hover:bg-brand-500 text-white font-semibold
+           transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
+           bg-white/5 hover:bg-white/10 text-white font-semibold
+           border border-white/10 transition-colors duration-200;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
+           bg-red-600/20 hover:bg-red-600/30 text-red-400 font-semibold
+           border border-red-500/20 transition-colors duration-200;
+  }
+
+  .input {
+    @apply w-full px-4 py-2.5 rounded-xl
+           bg-dark-600 border border-white/10
+           text-white placeholder-white/30
+           focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500/50
+           transition duration-200;
+  }
+
+  .select {
+    @apply input appearance-none;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-white/70 mb-1.5;
+  }
+
+  .section-title {
+    @apply text-2xl md:text-3xl font-bold tracking-tight;
+  }
+
+  .table-header {
+    @apply text-xs font-semibold uppercase tracking-widest text-white/40 px-4 py-3;
+  }
+
+  .table-cell {
+    @apply px-4 py-3.5 text-sm text-white/80;
+  }
+
+  /* Tiptap editor */
+  .ProseMirror {
+    @apply outline-none min-h-[280px];
+  }
+  .ProseMirror p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    color: rgba(255,255,255,0.2);
+    pointer-events: none;
+    height: 0;
+  }
+  .ProseMirror h1 { @apply text-3xl font-bold text-white mt-6 mb-3; }
+  .ProseMirror h2 { @apply text-2xl font-bold text-white mt-5 mb-2; }
+  .ProseMirror h3 { @apply text-xl font-semibold text-white mt-4 mb-2; }
+  .ProseMirror p  { @apply text-white/75 leading-relaxed mb-3; }
+  .ProseMirror strong { @apply text-white font-semibold; }
+  .ProseMirror em { @apply italic; }
+  .ProseMirror u  { @apply underline; }
+  .ProseMirror blockquote {
+    @apply border-l-4 border-brand-500 pl-4 text-white/50 italic my-4;
+  }
+  .ProseMirror pre {
+    @apply bg-dark-900 rounded-xl p-4 text-sm text-brand-300 font-mono overflow-x-auto my-4;
+  }
+  .ProseMirror code:not(pre code) {
+    @apply bg-dark-900 text-brand-300 px-1.5 py-0.5 rounded text-sm font-mono;
+  }
+  .ProseMirror ul { @apply list-disc list-inside text-white/75 my-3 space-y-1; }
+  .ProseMirror ol { @apply list-decimal list-inside text-white/75 my-3 space-y-1; }
+  .ProseMirror hr { @apply border-white/10 my-6; }
+  .ProseMirror a  { @apply text-brand-400 underline hover:text-brand-300; }
+  .ProseMirror img {
+    @apply rounded-xl max-w-full my-4 block;
+  }
+  .ProseMirror img.ProseMirror-selectednode {
+    @apply ring-2 ring-brand-500 rounded-xl;
+  }
+}

@@ -1,0 +1,82 @@
+import Link from "next/link";
+import { clubs as clubsApi, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/api";
+import { Shield } from "lucide-react";
+import EmptyState from "@/components/ui/EmptyState";
+import Pagination from "@/components/ui/Pagination";
+
+export const metadata = { title: "Clubs" };
+export const dynamic = "force-dynamic";
+
+export default async function ClubsPage({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}) {
+  const page = Math.max(1, Number(searchParams.page) || 1);
+  const offset = offsetFromPage(page);
+  const result = await clubsApi
+    .list(true, { limit: PAGE_SIZE, offset })
+    .catch(() => emptyPage());
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
+      <div className="flex items-center gap-3 mb-8">
+        <div className="w-10 h-10 rounded-xl bg-brand-600/20 flex items-center justify-center">
+          <Shield size={20} className="text-brand-400" />
+        </div>
+        <h1 className="section-title">Clubs</h1>
+      </div>
+
+      {result.items.length === 0 ? (
+        <EmptyState
+          icon={Shield}
+          title="No Clubs Registered Yet"
+          message="Club registrations for the upcoming season are underway. Check back soon to see which teams will be competing."
+          action={{ label: "About the Tournament", href: "/about" }}
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {result.items.map((club) => (
+              <Link
+                key={club.id}
+                href={`/clubs/${club.id}`}
+                className="card flex flex-col items-center text-center gap-4 hover:border-brand-500/30 hover:bg-dark-600 transition-all group"
+              >
+                <div className="w-16 h-16 rounded-2xl bg-dark-600 border border-white/10 flex items-center justify-center overflow-hidden">
+                  {club.logo_url ? (
+                    <img
+                      src={club.logo_url}
+                      alt={club.name}
+                      width={64}
+                      height={64}
+                      className="object-contain group-hover:scale-105 transition-transform duration-300 w-full h-full"
+                    />
+                  ) : (
+                    <span className="text-lg font-bold text-white/30">
+                      {(club.short_name ?? club.name).slice(0, 3).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white group-hover:text-brand-400 transition-colors">
+                    {club.name}
+                  </p>
+                  {club.home_ground && (
+                    <p className="text-xs text-white/30 mt-0.5">{club.home_ground}</p>
+                  )}
+                </div>
+              </Link>
+            ))}
+          </div>
+          <Pagination
+            total={result.total}
+            limit={result.limit}
+            offset={result.offset}
+            basePath="/clubs"
+          />
+        </>
+      )}
+    </div>
+  );
+}

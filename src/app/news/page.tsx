@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { news as newsApi, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/api";
+import { Newspaper } from "lucide-react";
+import EmptyState from "@/components/ui/EmptyState";
+import Pagination from "@/components/ui/Pagination";
+
+export const metadata = { title: "News" };
+export const dynamic = "force-dynamic";
+
+export default async function NewsPage({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}) {
+  const page = Math.max(1, Number(searchParams.page) || 1);
+  const offset = offsetFromPage(page);
+  const result = await newsApi
+    .list(PAGE_SIZE, offset)
+    .catch((e) => {
+      console.error("[news] fetch failed:", e);
+      return emptyPage();
+    });
+  const items = result?.items ?? [];
+  const total = result?.total ?? 0;
+  const limit = result?.limit ?? PAGE_SIZE;
+  const pageOffset = result?.offset ?? offset;
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
+      <div className="flex items-center gap-3 mb-8">
+        <div className="w-10 h-10 rounded-xl bg-brand-600/20 flex items-center justify-center">
+          <Newspaper size={20} className="text-brand-400" />
+        </div>
+        <h1 className="section-title">News</h1>
+      </div>
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={Newspaper}
+          title="No Articles Published Yet"
+          message="Tournament news and match reports are on their way. Follow us on social media for the latest updates."
+          action={{ label: "About the Tournament", href: "/about" }}
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {items.map((article) => (
+              <Link
+                key={article.id}
+                href={`/news/${article.slug}`}
+                className="card hover:border-brand-500/30 hover:bg-dark-600 transition-all group"
+              >
+                {article.image_url && (
+                  <div className="w-full h-44 rounded-xl overflow-hidden mb-4 bg-dark-600">
+                    <img
+                      src={article.image_url}
+                      alt={article.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                )}
+                <p className="text-xs text-brand-400 uppercase tracking-widest mb-2">
+                  {article.published_at
+                    ? new Date(article.published_at).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : ""}
+                </p>
+                <h2 className="text-sm font-semibold text-white leading-snug group-hover:text-brand-400 transition-colors line-clamp-3 mb-2">
+                  {article.title}
+                </h2>
+                {article.excerpt && (
+                  <p className="text-xs text-white/40 line-clamp-2">{article.excerpt}</p>
+                )}
+              </Link>
+            ))}
+          </div>
+          <Pagination
+            total={total}
+            limit={limit}
+            offset={pageOffset}
+            basePath="/news"
+          />
+        </>
+      )}
+    </div>
+  );
+}

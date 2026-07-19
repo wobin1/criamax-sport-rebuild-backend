@@ -1,0 +1,54 @@
+import { standings, tournaments } from "@/lib/api";
+import StandingsTable from "@/components/public/StandingsTable";
+import { BarChart3 } from "lucide-react";
+import EmptyState from "@/components/ui/EmptyState";
+
+export const metadata = { title: "League Table" };
+export const revalidate = 60;
+
+export default async function TablePage() {
+  let table = null;
+  let tournament = null;
+
+  try {
+    tournament = await tournaments.current();
+    table = await standings.get(tournament.id);
+  } catch {
+    /* no active tournament */
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
+      <div className="flex items-center gap-3 mb-8">
+        <div className="w-10 h-10 rounded-xl bg-brand-600/20 flex items-center justify-center">
+          <BarChart3 size={20} className="text-brand-400" />
+        </div>
+        <div>
+          <h1 className="section-title">League Table</h1>
+          {tournament && (
+            <p className="text-sm text-white/40 mt-0.5">
+              {tournament.name} · {tournament.season}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {table ? (
+        <>
+          <StandingsTable standings={table} />
+          <div className="mt-4 flex items-center gap-3 text-xs text-white/30">
+            <span className="inline-block w-3 h-3 border-l-2 border-l-brand-500 rounded-sm" />
+            Top 4 positions
+          </div>
+        </>
+      ) : (
+        <EmptyState
+          icon={BarChart3}
+          title="Standings Not Available Yet"
+          message="The league table updates automatically after each completed match. Check back once the first matchday has been played."
+          action={{ label: "View Fixtures", href: "/fixtures" }}
+        />
+      )}
+    </div>
+  );
+}

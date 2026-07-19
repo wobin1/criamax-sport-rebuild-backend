@@ -1,0 +1,316 @@
+// ── Pagination ────────────────────────────────────────────────────────────────
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface PaginationParams {
+  limit?: number;
+  offset?: number;
+}
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+
+export type Role = "super_admin" | "club_manager";
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
+  club_ids?: string[];
+}
+
+export interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+}
+
+// ── Clubs ─────────────────────────────────────────────────────────────────────
+
+export interface Club {
+  id: string;
+  name: string;
+  short_name: string | null;
+  logo_url: string | null;
+  home_ground: string | null;
+  founded_year: number | null;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── Players ───────────────────────────────────────────────────────────────────
+
+export type Position = "goalkeeper" | "defender" | "midfielder" | "forward";
+export type PreferredFoot = "left" | "right" | "both";
+
+export interface Player {
+  id: string;
+  club_id: string | null;
+  club_name: string | null;
+  club_logo_url: string | null;
+  full_name: string;
+  position: Position | null;
+  jersey_number: number | null;
+  date_of_birth: string | null;
+  nationality: string;
+  photo_url: string | null;
+  height_cm: number | null;
+  preferred_foot: PreferredFoot | null;
+  bio: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlayerStats {
+  goals: number;
+  assists: number;
+  own_goals: number;
+  yellow_cards: number;
+  red_cards: number;
+  penalties: number;
+}
+
+export interface PlayerTournamentStats extends PlayerStats {
+  tournament_id: string;
+  tournament_name: string;
+  season: string;
+}
+
+export interface PlayerProfile extends Player {
+  career_totals: PlayerStats;
+  tournament_stats: PlayerTournamentStats[];
+}
+
+// ── Tournaments ───────────────────────────────────────────────────────────────
+
+export type TournamentStatus = "upcoming" | "active" | "completed";
+
+export interface Tournament {
+  id: string;
+  name: string;
+  season: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: TournamentStatus;
+  logo_url: string | null;
+  is_current: boolean;
+  club_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+export type FixtureStatus =
+  | "scheduled"
+  | "live"
+  | "completed"
+  | "postponed"
+  | "cancelled";
+
+export type MatchPeriod =
+  | "first_half"
+  | "half_time"
+  | "second_half"
+  | "full_time";
+
+export type ClockAction =
+  | "start_1h"
+  | "ht"
+  | "start_2h"
+  | "ft"
+  | "nudge"
+  | "set_stoppage";
+
+export interface ClubSummary {
+  id: string;
+  name: string;
+  short_name: string | null;
+  logo_url: string | null;
+}
+
+export interface GoalScorer {
+  player_name: string | null;
+  minute: number;
+  extra_time_minute: number | null;
+  is_own_goal: boolean;
+  club_id: string;
+}
+
+export interface Fixture {
+  id: string;
+  tournament_id: string;
+  tournament_name: string;
+  home_club: ClubSummary;
+  away_club: ClubSummary;
+  match_date: string;
+  match_time: string | null;
+  venue: string | null;
+  round: string | null;
+  status: FixtureStatus;
+  home_score: number;
+  away_score: number;
+  period: MatchPeriod | null;
+  period_started_at: string | null;
+  period_base_minute: number;
+  stoppage_minutes: number | null;
+  clock_minute: number | null;
+  clock_label: string | null;
+  goal_scorers: { home: GoalScorer[]; away: GoalScorer[] };
+  created_at: string;
+  updated_at: string;
+}
+
+// ── Match Events ──────────────────────────────────────────────────────────────
+
+export type EventType =
+  | "goal"
+  | "own_goal"
+  | "yellow_card"
+  | "red_card"
+  | "substitution_in"
+  | "substitution_out"
+  | "penalty_scored"
+  | "penalty_missed";
+
+export interface MatchEvent {
+  id: string;
+  fixture_id: string;
+  player_id: string | null;
+  player_name: string | null;
+  club_id: string | null;
+  club_name: string | null;
+  event_type: EventType;
+  minute: number;
+  extra_time_minute: number | null;
+  description: string | null;
+  created_at: string;
+}
+
+// ── Standings ─────────────────────────────────────────────────────────────────
+
+export interface StandingRow {
+  position: number;
+  club_id: string;
+  club_name: string;
+  club_short_name: string | null;
+  club_logo_url: string | null;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goals_for: number;
+  goals_against: number;
+  goal_difference: number;
+  points: number;
+}
+
+export interface Standings {
+  tournament_id: string;
+  tournament_name: string;
+  season: string;
+  table: StandingRow[];
+}
+
+// ── News ──────────────────────────────────────────────────────────────────────
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  slug: string;
+  content: string;
+  excerpt: string | null;
+  image_url: string | null;
+  author_id: string | null;
+  author_name: string | null;
+  is_published: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── WebSocket payloads ────────────────────────────────────────────────────────
+
+export interface WsInitPayload {
+  type: "init";
+  fixture: Fixture;
+  events: MatchEvent[];
+}
+
+export interface WsEventPayload {
+  type: "event";
+  event: MatchEvent;
+  score: { home: number; away: number };
+  status?: string;
+  fixture?: Fixture;
+}
+
+export interface WsScorePayload {
+  type: "score_update";
+  score: { home: number; away: number };
+  fixture?: Fixture;
+}
+
+export interface WsClockPayload {
+  type: "clock_update";
+  fixture: Fixture;
+}
+
+export type WsPayload =
+  | WsInitPayload
+  | WsEventPayload
+  | WsScorePayload
+  | WsClockPayload;
+
+// ── Lineups ───────────────────────────────────────────────────────────────────
+
+export interface LineupPlayer {
+  player_id: string;
+  full_name: string;
+  jersey_number: number | null;
+  photo_url: string | null;
+  position: Position | null;
+  slot_key: string;
+  slot_label: string;
+  x: number;
+  y: number;
+  offset_x: number;
+  offset_y: number;
+  is_starter: boolean;
+}
+
+export interface Lineup {
+  id: string;
+  fixture_id: string;
+  club_id: string;
+  club_name: string;
+  club_short_name: string | null;
+  club_logo_url: string | null;
+  formation: string;
+  players: LineupPlayer[];
+  updated_at: string;
+}
+
+export interface FixtureLineups {
+  fixture_id: string;
+  home: Lineup | null;
+  away: Lineup | null;
+}
+
+export interface LineupPlayerInput {
+  player_id: string;
+  slot_key: string;
+  offset_x?: number;
+  offset_y?: number;
+}
