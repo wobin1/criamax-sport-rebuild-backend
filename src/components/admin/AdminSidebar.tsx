@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Shield, Users, Trophy, Calendar,
-  Newspaper, Radio, LogOut, Zap, LayoutGrid,
+  Newspaper, Radio, LogOut, Zap, LayoutGrid, UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { clearTokens } from "@/lib/auth";
+import { canManageAccounts } from "@/lib/roles";
+import type { User } from "@/types";
 
 const LINKS = [
   { href: "/admin/dashboard",    icon: LayoutDashboard, label: "Dashboard" },
@@ -18,6 +20,7 @@ const LINKS = [
   { href: "/admin/lineups",      icon: LayoutGrid,      label: "Lineups" },
   { href: "/admin/news",         icon: Newspaper,       label: "News" },
   { href: "/admin/live-entry",   icon: Radio,           label: "Live Entry" },
+  { href: "/admin/accounts",     icon: UserCog,         label: "Accounts", accountsOnly: true },
 ];
 
 /** Compact bar for < lg — covers the most-used admin surfaces */
@@ -29,9 +32,14 @@ const MOBILE_LINKS = [
   LINKS[7], // Live Entry
 ];
 
-export default function AdminSidebar() {
+export default function AdminSidebar({ user }: { user?: User | null }) {
   const pathname = usePathname();
   const router = useRouter();
+  const showAccounts = canManageAccounts(user?.role);
+
+  const visibleLinks = LINKS.filter(
+    (l) => !("accountsOnly" in l && l.accountsOnly) || showAccounts
+  );
 
   function handleLogout() {
     clearTokens();
@@ -52,7 +60,7 @@ export default function AdminSidebar() {
         </div>
 
         <nav className="flex-1 px-3 space-y-0.5">
-          {LINKS.map(({ href, icon: Icon, label }) => (
+          {visibleLinks.map(({ href, icon: Icon, label }) => (
             <Link
               key={href}
               href={href}
@@ -70,6 +78,11 @@ export default function AdminSidebar() {
         </nav>
 
         <div className="px-3 mt-4">
+          {user && (
+            <p className="px-3 mb-2 text-xs text-white/30 truncate">
+              {user.full_name}
+            </p>
+          )}
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 px-3 py-2.5 w-full rounded-xl text-sm font-medium text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-colors"

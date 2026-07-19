@@ -15,7 +15,7 @@ export interface PaginationParams {
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
-export type Role = "super_admin" | "club_manager";
+export type Role = "super_admin" | "platform_admin" | "club_manager";
 
 export interface User {
   id: string;
@@ -24,6 +24,22 @@ export interface User {
   role: Role;
   is_active: boolean;
   club_ids?: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Invite {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  club_ids: string[];
+  expires_at: string;
+  invited_by: string | null;
+  accepted_at: string | null;
+  created_at: string;
+  invite_url?: string | null;
+  email_sent?: boolean;
 }
 
 export interface TokenResponse {

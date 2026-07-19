@@ -4,6 +4,7 @@ import type {
   ClockAction,
   Fixture,
   FixtureLineups,
+  Invite,
   Lineup,
   LineupPlayerInput,
   MatchEvent,
@@ -12,6 +13,7 @@ import type {
   PaginationParams,
   Player,
   PlayerProfile,
+  Role,
   Standings,
   TokenResponse,
   Tournament,
@@ -163,6 +165,51 @@ export const auth = {
   refresh: (refresh_token: string) =>
     post<TokenResponse>("/auth/refresh", { refresh_token }),
   me: () => get<User>("/auth/me", true),
+  acceptInvite: (token: string, password: string) =>
+    post<TokenResponse>("/auth/accept-invite", { token, password }),
+};
+
+export const users = {
+  list: (
+    params?: { role?: Role; active_only?: boolean },
+    pagination?: PaginationParams
+  ) =>
+    getPage<User>(
+      `/users?${withPagination(
+        {
+          role: params?.role,
+          active_only:
+            params?.active_only === undefined
+              ? undefined
+              : String(params.active_only),
+        },
+        pagination
+      )}`,
+      pagination,
+      true
+    ),
+  get: (id: string) => get<User>(`/users/${id}`, true),
+  update: (
+    id: string,
+    data: { full_name?: string; is_active?: boolean; club_ids?: string[] }
+  ) => patch<User>(`/users/${id}`, data, true),
+  listInvites: (pagination?: PaginationParams) =>
+    getPage<Invite>(
+      `/users/invites?${withPagination({}, pagination)}`,
+      pagination,
+      true
+    ),
+  invite: (data: {
+    email: string;
+    full_name: string;
+    role: Role;
+    club_ids?: string[];
+  }) => post<Invite>("/users/invites", data, true),
+  resendInvite: (id: string) =>
+    post<Invite>(`/users/invites/${id}/resend`, {}, true),
+  inviteLink: (id: string) =>
+    post<Invite>(`/users/invites/${id}/link`, {}, true),
+  revokeInvite: (id: string) => del(`/users/invites/${id}`, true),
 };
 
 // ── Clubs ─────────────────────────────────────────────────────────────────────

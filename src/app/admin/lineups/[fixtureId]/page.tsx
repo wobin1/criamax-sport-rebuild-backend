@@ -16,6 +16,7 @@ import FormationPreviewDrawer from "@/components/lineups/FormationPreviewDrawer"
 import SquadPickerModal from "@/components/lineups/SquadPickerModal";
 import { ArrowLeft, Eye, Save, Sparkles } from "lucide-react";
 import { formatDate, formatTime } from "@/lib/utils";
+import { isPlatformOps } from "@/lib/roles";
 
 type SlotMap = Record<string, { player_id: string; offset_x: number; offset_y: number }>;
 
@@ -41,7 +42,7 @@ export default function AdminLineupEditorPage() {
   const availableClubs = useMemo(() => {
     if (!fixture) return [];
     const sides = [fixture.home_club, fixture.away_club];
-    if (user?.role === "super_admin") return sides;
+    if (isPlatformOps(user?.role)) return sides;
     return sides.filter((c) => managed.has(c.id));
   }, [fixture, user, managed]);
 
@@ -54,7 +55,7 @@ export default function AdminLineupEditorPage() {
         setFixture(fx);
         const sides = [fx.home_club, fx.away_club];
         const allowed =
-          me.role === "super_admin"
+          isPlatformOps(me.role)
             ? sides
             : sides.filter((c) => (me.club_ids ?? []).includes(c.id));
         const initial = allowed[0]?.id ?? "";

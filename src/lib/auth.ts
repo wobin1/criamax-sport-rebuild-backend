@@ -24,6 +24,12 @@ export async function login(email: string, password: string) {
   return tokens;
 }
 
+export async function acceptInvite(token: string, password: string) {
+  const tokens = await authApi.acceptInvite(token, password);
+  saveTokens(tokens.access_token, tokens.refresh_token);
+  return tokens;
+}
+
 export async function refreshSession(): Promise<boolean> {
   const refresh = Cookies.get(REFRESH_KEY);
   if (!refresh) return false;
