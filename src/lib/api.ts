@@ -1,5 +1,6 @@
 import Cookies from "js-cookie";
 import type {
+  AuditEntry,
   Club,
   ClockAction,
   Fixture,
@@ -20,7 +21,107 @@ import type {
   User,
 } from "@/types";
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const BASE = `${API_ORIGIN.replace(/\/$/, "")}/v1`;
+let refreshInFlight: Promise<boolean> | null = null;
+
+export interface PolicyDecisionDetail {
+  type: "policy_decision";
+  level: "warn" | "block";
+  code: string;
+  message: string;
+  can_override: boolean;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public detail: unknown
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** Human-readable message from any thrown value. */
+export function errorMessage(
+  err: unknown,
+  fallback = "Something went wrong. Please try again."
+): string {
+  if (err instanceof ApiError && err.message) return err.message;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
+function cookieSecure(): boolean {
+  return typeof window !== "undefined" && window.location.protocol === "https:";
+}
+
+function clearSessionAndRedirectAdmin() {
+  Cookies.remove("access_token");
+  Cookies.remove("refresh_token");
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/admin")
+  ) {
+    window.location.href = `/admin/login?from=${encodeURIComponent(
+      window.location.pathname
+    )}`;
+  }
+}
+
+/** Parse FastAPI / problem+json bodies into ApiError. */
+export function apiErrorFromBody(
+  body: unknown,
+  status: number,
+  statusText = "Request failed"
+): ApiError {
+  const err =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  let detail: unknown = "detail" in err ? err.detail : body;
+
+  // Reconstruct policy objects if flattened at the top level.
+  if (
+    (!(detail && typeof detail === "object") || Array.isArray(detail)) &&
+    err.type === "policy_decision"
+  ) {
+    detail = {
+      type: "policy_decision",
+      level: err.level,
+      code: err.code,
+      message:
+        (typeof err.message === "string" && err.message) ||
+        (typeof detail === "string" ? detail : "Policy decision"),
+      can_override: Boolean(err.can_override),
+    };
+  }
+
+  let message = statusText || "Request failed";
+  if (typeof err.message === "string" && err.message) {
+    message = err.message;
+  } else if (typeof detail === "string" && detail) {
+    message = detail;
+  } else if (Array.isArray(detail)) {
+    message = detail
+      .map((d: { msg?: string }) => d.msg ?? JSON.stringify(d))
+      .join("; ");
+  } else if (
+    detail &&
+    typeof detail === "object" &&
+    "message" in detail &&
+    typeof (detail as { message: unknown }).message === "string"
+  ) {
+    message = (detail as { message: string }).message;
+  } else if (typeof err.title === "string" && err.title) {
+    message = err.title;
+  }
+
+  return new ApiError(message, status, detail);
+}
+
+const NETWORK_ERROR_MESSAGE =
+  "Unable to reach the server. Check your connection and try again.";
 
 /** Default page size for list UIs */
 export const PAGE_SIZE = 20;
@@ -32,7 +133,8 @@ export const DROPDOWN_PAGE_SIZE = 100;
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  auth = false
+  auth = false,
+  retryAuth = true
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -44,36 +146,66 @@ async function request<T>(
     if (token) headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    headers,
-    // Always fetch fresh data — admin edits must show on public detail pages
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...options,
+      headers,
+      // Always fetch fresh data — admin edits must show on public detail pages
+      cache: "no-store",
+    });
+  } catch (cause) {
+    throw new ApiError(NETWORK_ERROR_MESSAGE, 0, cause);
+  }
 
   if (!res.ok) {
+    if (res.status === 401 && auth && retryAuth && (await refreshAccessToken())) {
+      return request<T>(path, options, auth, false);
+    }
     if (res.status === 401 && auth) {
-      Cookies.remove("access_token");
-      Cookies.remove("refresh_token");
-      if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
-        window.location.href = `/admin/login?from=${encodeURIComponent(window.location.pathname)}`;
-      }
+      clearSessionAndRedirectAdmin();
     }
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    const detail = err.detail;
-    let message = "Request failed";
-    if (typeof detail === "string") {
-      message = detail;
-    } else if (Array.isArray(detail)) {
-      message = detail
-        .map((d: { msg?: string; loc?: unknown[] }) => d.msg ?? JSON.stringify(d))
-        .join("; ");
-    }
-    throw new Error(message);
+    const body = await res.json().catch(() => ({ detail: res.statusText }));
+    throw apiErrorFromBody(body, res.status, res.statusText);
   }
 
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refreshToken = Cookies.get("refresh_token");
+    if (!refreshToken) return false;
+    try {
+      const res = await fetch(`${BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        cache: "no-store",
+      });
+      if (!res.ok) return false;
+      const tokens = (await res.json()) as TokenResponse;
+      const secure = cookieSecure();
+      Cookies.set("access_token", tokens.access_token, {
+        expires: 1,
+        sameSite: "strict",
+        secure,
+      });
+      Cookies.set("refresh_token", tokens.refresh_token, {
+        expires: 7,
+        sameSite: "strict",
+        secure,
+      });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 function get<T>(path: string, auth = false) {
@@ -164,9 +296,15 @@ export const auth = {
     post<TokenResponse>("/auth/login", { email, password }),
   refresh: (refresh_token: string) =>
     post<TokenResponse>("/auth/refresh", { refresh_token }),
+  logout: (refresh_token: string) =>
+    post<void>("/auth/logout", { refresh_token }),
   me: () => get<User>("/auth/me", true),
   acceptInvite: (token: string, password: string) =>
     post<TokenResponse>("/auth/accept-invite", { token, password }),
+  forgotPassword: (email: string) =>
+    post<{ message: string }>("/auth/forgot-password", { email }),
+  resetPassword: (token: string, new_password: string) =>
+    post<{ message: string }>("/auth/reset-password", { token, new_password }),
 };
 
 export const users = {
@@ -221,7 +359,10 @@ export const clubs = {
       pagination
     ),
   get: (id: string) => get<Club>(`/clubs/${id}`),
-  squad: (id: string, pagination?: PaginationParams) =>
+  squad: (
+    id: string,
+    pagination?: PaginationParams
+  ): Promise<Paginated<Player>> =>
     getPage<Player>(
       `/clubs/${id}/squad?${withPagination({}, pagination)}`,
       pagination
@@ -310,6 +451,12 @@ export const fixtures = {
       pagination
     ),
   get: (id: string) => get<Fixture>(`/fixtures/${id}`),
+  getAudit: (id: string, pagination?: PaginationParams) =>
+    getPage<AuditEntry>(
+      `/fixtures/${id}/audit?${withPagination({}, pagination)}`,
+      pagination,
+      true
+    ),
   create: (data: Partial<Fixture>) => post<Fixture>("/fixtures", data, true),
   update: (id: string, data: Partial<Fixture>) =>
     patch<Fixture>(`/fixtures/${id}`, data, true),
@@ -319,6 +466,9 @@ export const fixtures = {
       action: ClockAction;
       minute?: number;
       stoppage_minutes?: number;
+      acknowledged_warnings?: string[];
+      override?: boolean;
+      override_reason?: string;
     }
   ) => post<Fixture>(`/fixtures/${id}/clock`, data, true),
   delete: (id: string) => del(`/fixtures/${id}`, true),
@@ -352,9 +502,40 @@ export const events = {
       fixture_id: string;
       club_id: string;
       minute: number;
+      client_event_id: string;
+      acknowledged_warnings?: string[];
+      override?: boolean;
+      override_reason?: string;
     }
-  ) => post<MatchEvent>("/events", data, true),
-  delete: (id: string) => del(`/events/${id}`, true),
+  ) =>
+    request<MatchEvent>(
+      "/events",
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": data.client_event_id },
+        body: JSON.stringify(data),
+      },
+      true
+    ),
+  delete: (
+    id: string,
+    policy?: {
+      acknowledged_warning?: string;
+      override?: boolean;
+      override_reason?: string;
+    }
+  ) => {
+    const params = new URLSearchParams();
+    if (policy?.acknowledged_warning) {
+      params.set("acknowledged_warning", policy.acknowledged_warning);
+    }
+    if (policy?.override) params.set("override", "true");
+    if (policy?.override_reason) {
+      params.set("override_reason", policy.override_reason);
+    }
+    const query = params.toString();
+    return del(`/events/${id}${query ? `?${query}` : ""}`, true);
+  },
 };
 
 // ── Standings ─────────────────────────────────────────────────────────────────
@@ -366,27 +547,35 @@ export const standings = {
 // ── Media ─────────────────────────────────────────────────────────────────────
 
 export const media = {
-  upload: async (file: File): Promise<{ url: string; public_id: string }> => {
+  upload: async (
+    file: File,
+    retryAuth = true
+  ): Promise<{ url: string; public_id: string }> => {
     const token = Cookies.get("access_token");
     const fd = new FormData();
     fd.append("file", file);
-    const res = await fetch(`${BASE}/media/upload`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: fd,
-    });
+
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/media/upload`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+        cache: "no-store",
+      });
+    } catch (cause) {
+      throw new ApiError(NETWORK_ERROR_MESSAGE, 0, cause);
+    }
+
     if (!res.ok) {
-      if (res.status === 401) {
-        Cookies.remove("access_token");
-        Cookies.remove("refresh_token");
-        if (typeof window !== "undefined") {
-          window.location.href = `/admin/login?from=${encodeURIComponent(window.location.pathname)}`;
-        }
+      if (res.status === 401 && retryAuth && (await refreshAccessToken())) {
+        return media.upload(file, false);
       }
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(
-        typeof err.detail === "string" ? err.detail : "Upload failed"
-      );
+      if (res.status === 401) {
+        clearSessionAndRedirectAdmin();
+      }
+      const body = await res.json().catch(() => ({ detail: res.statusText }));
+      throw apiErrorFromBody(body, res.status, res.statusText || "Upload failed");
     }
     return res.json();
   },

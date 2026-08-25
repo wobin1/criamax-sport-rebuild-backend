@@ -2,29 +2,37 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { news as newsApi, PAGE_SIZE } from "@/lib/api";
+import { news as newsApi, PAGE_SIZE, errorMessage } from "@/lib/api";
 import type { NewsArticle } from "@/types";
 import { Plus, Trash2, Pencil, Eye, EyeOff, Newspaper, FileText } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import { useToast } from "@/components/ui/ToastProvider";
 import { formatDate } from "@/lib/utils";
 
 export default function AdminNewsPage() {
   const router = useRouter();
+  const { error: toastError, success: toastSuccess } = useToast();
   const [articles, setArticles] = useState<NewsArticle[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<NewsArticle | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async (pageOffset = 0) => {
     setLoading(true);
+    setLoadError("");
     try {
       const page = await newsApi.listAdmin(PAGE_SIZE, pageOffset);
       setArticles(page.items);
       setTotal(page.total);
       setOffset(page.offset);
+    } catch (e: unknown) {
+      setLoadError(errorMessage(e, "Could not load articles"));
+      setArticles([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
@@ -34,15 +42,25 @@ export default function AdminNewsPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    await newsApi.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    const nextOffset = articles.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
-    await load(nextOffset);
+    try {
+      await newsApi.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      const nextOffset = articles.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
+      await load(nextOffset);
+      toastSuccess("Article deleted");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not delete article"));
+      setDeleteTarget(null);
+    }
   }
 
   async function togglePublish(a: NewsArticle) {
-    await newsApi.update(a.id, { is_published: !a.is_published });
-    await load(offset);
+    try {
+      await newsApi.update(a.id, { is_published: !a.is_published });
+      await load(offset);
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not update publish status"));
+    }
   }
 
   return (
@@ -69,6 +87,13 @@ export default function AdminNewsPage() {
         {loading ? (
           <div className="flex items-center justify-center h-40">
             <div className="w-7 h-7 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
+          </div>
+        ) : loadError ? (
+          <div className="card text-center py-14 px-6 space-y-3">
+            <p className="text-sm text-red-400">{loadError}</p>
+            <button type="button" onClick={() => load(offset)} className="btn-secondary">
+              Try again
+            </button>
           </div>
         ) : articles.length === 0 ? (
           <EmptyState

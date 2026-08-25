@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Save, Eye, EyeOff, ImageIcon, X, Loader2 } from "lucide-react";
-import { news as newsApi, media as mediaApi } from "@/lib/api";
+import { news as newsApi, media as mediaApi, errorMessage } from "@/lib/api";
 import type { NewsArticle } from "@/types";
 import RichEditor from "@/components/admin/RichEditor";
-import Toast from "@/components/ui/Toast";
+import { useToast } from "@/components/ui/ToastProvider";
 
 export default function EditArticlePage({ params }: { params: { id: string } }) {
   const router = useRouter();
+  const { error: toastError } = useToast();
   const [article, setArticle] = useState<NewsArticle | null>(null);
   const [form, setForm] = useState({
     title: "",
@@ -23,7 +24,6 @@ export default function EditArticlePage({ params }: { params: { id: string } }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [coverUploading, setCoverUploading] = useState(false);
-  const [coverError, setCoverError] = useState("");
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -50,13 +50,12 @@ export default function EditArticlePage({ params }: { params: { id: string } }) 
   }
 
   async function handleCoverUpload(file: File) {
-    setCoverError("");
     setCoverUploading(true);
     try {
       const { url } = await mediaApi.upload(file);
       set("image_url", url);
-    } catch (e: any) {
-      setCoverError(e.message ?? "Upload failed");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Upload failed"));
     } finally {
       setCoverUploading(false);
       if (coverInputRef.current) coverInputRef.current.value = "";
@@ -207,7 +206,6 @@ export default function EditArticlePage({ params }: { params: { id: string } }) 
         />
       </div>
     </div>
-    <Toast message={coverError} onClose={() => setCoverError("")} />
     </>
   );
 }

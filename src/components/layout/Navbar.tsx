@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Menu, X, Zap, Lock } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Menu, X, Zap, Lock, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isLoggedIn, logout } from "@/lib/auth";
 
 const NAV_LINKS = [
   { href: "/fixtures", label: "Fixtures" },
@@ -18,7 +19,20 @@ const NAV_LINKS = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [adminLoggedIn, setAdminLoggedIn] = useState(false);
+
+  useEffect(() => {
+    setAdminLoggedIn(isLoggedIn());
+  }, [pathname]);
+
+  async function handleLogout() {
+    await logout();
+    setAdminLoggedIn(false);
+    setOpen(false);
+    router.replace("/admin/login");
+  }
 
   return (
     <header className="sticky top-0 z-50 bg-dark-900/80 backdrop-blur-xl border-b border-white/5 w-full">
@@ -54,20 +68,32 @@ export default function Navbar() {
           </nav>
 
           <div className="flex items-center gap-2">
-          <Link
-            href="/admin/login"
-            className="hidden md:flex items-center justify-center w-8 h-8 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-colors"
-            title="Admin"
-          >
-            <Lock size={14} />
-          </Link>
-          <button
-            className="md:hidden p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/5"
-            onClick={() => setOpen(!open)}
-            aria-label="Toggle menu"
-          >
-            {open ? <X size={20} /> : <Menu size={20} />}
-          </button>
+            {adminLoggedIn ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="hidden md:flex items-center gap-2 px-3 h-8 rounded-lg text-sm font-medium text-white/50 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                title="Logout"
+              >
+                <LogOut size={14} />
+                Logout
+              </button>
+            ) : (
+              <Link
+                href="/admin/login"
+                className="hidden md:flex items-center justify-center w-8 h-8 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-colors"
+                title="Admin"
+              >
+                <Lock size={14} />
+              </Link>
+            )}
+            <button
+              className="md:hidden p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/5"
+              onClick={() => setOpen(!open)}
+              aria-label="Toggle menu"
+            >
+              {open ? <X size={20} /> : <Menu size={20} />}
+            </button>
           </div>
         </div>
       </div>
@@ -93,14 +119,25 @@ export default function Navbar() {
                 {link.label}
               </Link>
             ))}
-            <Link
-              href="/admin/login"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-white/30 hover:text-white/50 hover:bg-white/5 transition-colors"
-            >
-              <Lock size={14} />
-              Admin
-            </Link>
+            {adminLoggedIn ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+              >
+                <LogOut size={14} />
+                Logout
+              </button>
+            ) : (
+              <Link
+                href="/admin/login"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-white/30 hover:text-white/50 hover:bg-white/5 transition-colors"
+              >
+                <Lock size={14} />
+                Admin
+              </Link>
+            )}
           </nav>
         </div>
       )}

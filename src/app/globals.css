@@ -38,6 +38,28 @@
   ::-webkit-scrollbar-thumb {
     @apply bg-brand-600 rounded-full;
   }
+
+  /* Admin: no document scrollbar; keep panel scrollable but invisible */
+  html.admin-no-scroll,
+  html.admin-no-scroll body {
+    overflow: hidden !important;
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  html.admin-no-scroll,
+  html.admin-no-scroll body,
+  html.admin-no-scroll .admin-panel {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html.admin-no-scroll::-webkit-scrollbar,
+  html.admin-no-scroll *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
 }
 
 @layer components {

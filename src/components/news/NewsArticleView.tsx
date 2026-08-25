@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import DOMPurify from "isomorphic-dompurify";
 import type { NewsArticle } from "@/types";
 
 interface Props {
@@ -15,6 +16,10 @@ export default function NewsArticleView({
   backLabel = "Back to News",
   showBackLink = true,
 }: Props) {
+  const safeContent = DOMPurify.sanitize(article.content, {
+    USE_PROFILES: { html: true },
+  });
+
   return (
     <div className="max-w-3xl mx-auto px-0 py-2 animate-fade-in">
       {showBackLink && (
@@ -67,7 +72,7 @@ export default function NewsArticleView({
 
       <div
         className="prose prose-invert max-w-none"
-        dangerouslySetInnerHTML={{ __html: article.content }}
+        dangerouslySetInnerHTML={{ __html: safeContent }}
       />
     </div>
   );

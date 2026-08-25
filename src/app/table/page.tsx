@@ -1,7 +1,13 @@
-import { standings, tournaments } from "@/lib/api";
+import {
+  standings,
+  tournaments,
+  errorMessage,
+  ApiError,
+} from "@/lib/api";
 import StandingsTable from "@/components/public/StandingsTable";
 import { BarChart3 } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
+import LoadError from "@/components/ui/LoadError";
 
 export const metadata = { title: "League Table" };
 export const revalidate = 60;
@@ -9,12 +15,17 @@ export const revalidate = 60;
 export default async function TablePage() {
   let table = null;
   let tournament = null;
+  let loadError: string | null = null;
 
   try {
     tournament = await tournaments.current();
     table = await standings.get(tournament.id);
-  } catch {
-    /* no active tournament */
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      // No active tournament — show empty state, not an error.
+    } else {
+      loadError = errorMessage(e, "Could not load the league table right now.");
+    }
   }
 
   return (
@@ -33,7 +44,9 @@ export default async function TablePage() {
         </div>
       </div>
 
-      {table ? (
+      {loadError ? (
+        <LoadError title="Couldn't load standings" message={loadError} />
+      ) : table ? (
         <>
           <StandingsTable standings={table} />
           <div className="mt-4 flex items-center gap-3 text-xs text-white/30">

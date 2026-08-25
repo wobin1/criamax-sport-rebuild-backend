@@ -110,6 +110,27 @@ export interface PlayerProfile extends Player {
 // ── Tournaments ───────────────────────────────────────────────────────────────
 
 export type TournamentStatus = "upcoming" | "active" | "completed";
+export type RulesetPreset = "grassroots" | "cup_formal" | "custom";
+
+export interface RulesetConfig {
+  preset: RulesetPreset;
+  second_yellow_policy?: "warn" | "auto_red";
+  events_after_ft?: "allow_with_warning" | "block";
+  max_substitutions?: number | null;
+  require_player_on_events?: boolean;
+  clock_transitions?: "flexible" | "strict";
+  duplicate_event_window_ms?: number;
+}
+
+export interface MatchRuleset {
+  preset: RulesetPreset;
+  second_yellow_policy: "warn" | "auto_red";
+  events_after_ft: "allow_with_warning" | "block";
+  max_substitutions: number | null;
+  require_player_on_events: boolean;
+  clock_transitions: "flexible" | "strict";
+  duplicate_event_window_ms: number;
+}
 
 export interface Tournament {
   id: string;
@@ -121,6 +142,7 @@ export interface Tournament {
   status: TournamentStatus;
   logo_url: string | null;
   is_current: boolean;
+  ruleset: RulesetConfig;
   club_count: number;
   created_at: string;
   updated_at: string;
@@ -183,6 +205,7 @@ export interface Fixture {
   stoppage_minutes: number | null;
   clock_minute: number | null;
   clock_label: string | null;
+  ruleset_snapshot: MatchRuleset | null;
   goal_scorers: { home: GoalScorer[]; away: GoalScorer[] };
   created_at: string;
   updated_at: string;
@@ -203,6 +226,8 @@ export type EventType =
 export interface MatchEvent {
   id: string;
   fixture_id: string;
+  client_event_id: string | null;
+  source_event_id: string | null;
   player_id: string | null;
   player_name: string | null;
   club_id: string | null;
@@ -211,6 +236,24 @@ export interface MatchEvent {
   minute: number;
   extra_time_minute: number | null;
   description: string | null;
+  created_at: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  fixture_id: string | null;
+  club_id: string | null;
+  before_data: unknown;
+  after_data: unknown;
+  reason: string | null;
+  ruleset: unknown;
+  request_id: string | null;
   created_at: string;
 }
 
@@ -262,6 +305,7 @@ export interface WsInitPayload {
   type: "init";
   fixture: Fixture;
   events: MatchEvent[];
+  server_time?: string;
 }
 
 export interface WsEventPayload {
@@ -270,24 +314,33 @@ export interface WsEventPayload {
   score: { home: number; away: number };
   status?: string;
   fixture?: Fixture;
+  server_time?: string;
 }
 
 export interface WsScorePayload {
   type: "score_update";
   score: { home: number; away: number };
   fixture?: Fixture;
+  server_time?: string;
 }
 
 export interface WsClockPayload {
   type: "clock_update";
   fixture: Fixture;
+  server_time?: string;
+}
+
+export interface WsHeartbeatPayload {
+  type: "heartbeat";
+  server_time?: string;
 }
 
 export type WsPayload =
   | WsInitPayload
   | WsEventPayload
   | WsScorePayload
-  | WsClockPayload;
+  | WsClockPayload
+  | WsHeartbeatPayload;
 
 // ── Lineups ───────────────────────────────────────────────────────────────────
 

@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { clubs as clubsApi, media as mediaApi, PAGE_SIZE } from "@/lib/api";
+import { clubs as clubsApi, media as mediaApi, PAGE_SIZE, errorMessage } from "@/lib/api";
 import type { Club } from "@/types";
 import { Plus, Trash2, Pencil, Shield, Eye, ImageIcon, Loader2, X } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const emptyForm = {
   name: "",
@@ -23,6 +24,7 @@ const emptyForm = {
 export default function AdminClubsPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { error: toastError, success: toastSuccess } = useToast();
   const [clubList, setClubList] = useState<Club[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -44,10 +46,17 @@ export default function AdminClubsPage() {
       setClubList(page.items);
       setTotal(page.total);
       setOffset(page.offset);
+      setError("");
+    } catch (e: unknown) {
+      const msg = errorMessage(e, "Could not load clubs");
+      setError(msg);
+      toastError(msg);
+      setClubList([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [offset]);
+  }, [offset, toastError]);
 
   useEffect(() => {
     load(0);
@@ -101,8 +110,8 @@ export default function AdminClubsPage() {
     try {
       const { url } = await mediaApi.upload(file);
       setField("logo_url", url);
-    } catch (e: any) {
-      setError(e.message ?? "Logo upload failed");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Logo upload failed"));
     } finally {
       setLogoUploading(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -130,8 +139,9 @@ export default function AdminClubsPage() {
       }
       await load(0);
       setShowForm(false);
-    } catch (e: any) {
-      setError(e.message);
+      toastSuccess(editing ? "Club updated" : "Club created");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Could not save club"));
     } finally {
       setSaving(false);
     }
@@ -139,10 +149,16 @@ export default function AdminClubsPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    await clubsApi.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    const nextOffset = clubList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
-    await load(nextOffset);
+    try {
+      await clubsApi.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      const nextOffset = clubList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
+      await load(nextOffset);
+      toastSuccess("Club deleted");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not delete club"));
+      setDeleteTarget(null);
+    }
   }
 
   return (

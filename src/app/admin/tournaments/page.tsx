@@ -1,38 +1,58 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { tournaments as tournamentsApi, clubs as clubsApi, DROPDOWN_PAGE_SIZE, PAGE_SIZE } from "@/lib/api";
-import type { Tournament, Club } from "@/types";
+import { auth, tournaments as tournamentsApi, PAGE_SIZE, errorMessage } from "@/lib/api";
+import type { Tournament, RulesetConfig, User } from "@/types";
 import { Plus, Trash2, Pencil, Trophy, Star } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
+import { isPlatformOps } from "@/lib/roles";
+
+interface TournamentForm {
+  name: string;
+  season: string;
+  description: string;
+  ruleset: RulesetConfig;
+}
+
+const DEFAULT_FORM: TournamentForm = {
+  name: "",
+  season: "",
+  description: "",
+  ruleset: { preset: "grassroots" },
+};
 
 export default function AdminTournamentsPage() {
+  const { error: toastError, success: toastSuccess } = useToast();
   const [list, setList] = useState<Tournament[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null);
-  const [clubList, setClubList] = useState<Club[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Tournament | null>(null);
-  const [form, setForm] = useState({ name: "", season: "", description: "" });
+  const [form, setForm] = useState<TournamentForm>(DEFAULT_FORM);
+  const [user, setUser] = useState<User | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async (pageOffset = 0) => {
     setLoading(true);
     try {
-      const [tl, cl] = await Promise.all([
+      const [tl, me] = await Promise.all([
         tournamentsApi.list({ limit: PAGE_SIZE, offset: pageOffset }),
-        clubsApi.list(false, { limit: DROPDOWN_PAGE_SIZE }),
+        auth.me(),
       ]);
       setList(tl.items);
       setTotal(tl.total);
       setOffset(tl.offset);
-      setClubList(cl.items);
+      setUser(me);
+      setError("");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Failed to load tournaments"));
     } finally {
       setLoading(false);
     }
@@ -42,13 +62,21 @@ export default function AdminTournamentsPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm({ name: "", season: new Date().getFullYear().toString(), description: "" });
+    setForm({
+      ...DEFAULT_FORM,
+      season: new Date().getFullYear().toString(),
+    });
     setShowForm(true);
   }
 
   function openEdit(t: Tournament) {
     setEditing(t);
-    setForm({ name: t.name, season: t.season, description: t.description ?? "" });
+    setForm({
+      name: t.name,
+      season: t.season,
+      description: t.description ?? "",
+      ruleset: t.ruleset ?? { preset: "grassroots" },
+    });
     setShowForm(true);
   }
 
@@ -63,8 +91,8 @@ export default function AdminTournamentsPage() {
       }
       await load(0);
       setShowForm(false);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Could not save tournament"));
     } finally {
       setSaving(false);
     }
@@ -72,16 +100,29 @@ export default function AdminTournamentsPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    await tournamentsApi.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    const nextOffset = list.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
-    await load(nextOffset);
+    try {
+      await tournamentsApi.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      const nextOffset = list.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
+      await load(nextOffset);
+      toastSuccess("Tournament deleted");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not delete tournament"));
+      setDeleteTarget(null);
+    }
   }
 
   async function setCurrent(id: string) {
-    await tournamentsApi.update(id, { is_current: true } as Partial<Tournament>);
-    await load(offset);
+    try {
+      await tournamentsApi.update(id, { is_current: true } as Partial<Tournament>);
+      await load(offset);
+      toastSuccess("Current tournament updated");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not set current tournament"));
+    }
   }
+
+  const canEdit = isPlatformOps(user?.role);
 
   return (
     <>
@@ -99,10 +140,14 @@ export default function AdminTournamentsPage() {
           <h1 className="text-2xl font-bold text-white">Tournaments</h1>
           <p className="text-sm text-white/40 mt-1">{total} tournaments</p>
         </div>
-        <button onClick={openCreate} className="btn-primary">
-          <Plus size={16} /> New Tournament
-        </button>
+        {canEdit && (
+          <button onClick={openCreate} className="btn-primary">
+            <Plus size={16} /> New Tournament
+          </button>
+        )}
       </div>
+
+      {error && !showForm && <p className="text-red-400 text-sm">{error}</p>}
 
       {showForm && (
         <div className="card space-y-4">
@@ -121,6 +166,124 @@ export default function AdminTournamentsPage() {
               <label className="label">Description</label>
               <input value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} className="input" placeholder="Optional description" />
             </div>
+            <div className="sm:col-span-2">
+              <label className="label">Match rules</label>
+              <select
+                value={form.ruleset.preset}
+                onChange={(e) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    ruleset: {
+                      preset: e.target.value as RulesetConfig["preset"],
+                    },
+                  }))
+                }
+                className="input"
+              >
+                <option value="grassroots">Grassroots — flexible with warnings</option>
+                <option value="cup_formal">Formal cup — strict enforcement</option>
+                <option value="custom">Custom rules</option>
+              </select>
+              <p className="text-xs text-white/30 mt-2">
+                {form.ruleset.preset === "cup_formal"
+                  ? "Requires named players, enforces five substitutions and clock order, and automatically records red after a second yellow."
+                  : form.ruleset.preset === "custom"
+                    ? "Choose each policy for this tournament."
+                    : "Allows flexible match-day corrections but asks operators to confirm unusual actions."}
+              </p>
+            </div>
+            {form.ruleset.preset === "custom" && (
+              <>
+                <RuleSelect
+                  label="Second yellow"
+                  value={form.ruleset.second_yellow_policy ?? "warn"}
+                  options={[
+                    ["warn", "Warn and confirm"],
+                    ["auto_red", "Automatically record red"],
+                  ]}
+                  onChange={(value) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      ruleset: {
+                        ...previous.ruleset,
+                        second_yellow_policy: value as "warn" | "auto_red",
+                      },
+                    }))
+                  }
+                />
+                <RuleSelect
+                  label="Events after full-time"
+                  value={form.ruleset.events_after_ft ?? "allow_with_warning"}
+                  options={[
+                    ["allow_with_warning", "Allow after confirmation"],
+                    ["block", "Block"],
+                  ]}
+                  onChange={(value) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      ruleset: {
+                        ...previous.ruleset,
+                        events_after_ft: value as "allow_with_warning" | "block",
+                      },
+                    }))
+                  }
+                />
+                <div>
+                  <label className="label">Maximum substitutions</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={12}
+                    value={form.ruleset.max_substitutions ?? ""}
+                    onChange={(e) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        ruleset: {
+                          ...previous.ruleset,
+                          max_substitutions:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="input"
+                    placeholder="Unlimited"
+                  />
+                </div>
+                <RuleSelect
+                  label="Clock transitions"
+                  value={form.ruleset.clock_transitions ?? "flexible"}
+                  options={[
+                    ["flexible", "Warn on unusual order"],
+                    ["strict", "Block unusual order"],
+                  ]}
+                  onChange={(value) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      ruleset: {
+                        ...previous.ruleset,
+                        clock_transitions: value as "flexible" | "strict",
+                      },
+                    }))
+                  }
+                />
+                <label className="sm:col-span-2 flex items-center gap-3 text-sm text-white/60">
+                  <input
+                    type="checkbox"
+                    checked={form.ruleset.require_player_on_events ?? false}
+                    onChange={(e) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        ruleset: {
+                          ...previous.ruleset,
+                          require_player_on_events: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  Require a player for every match event
+                </label>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <button onClick={handleSave} disabled={saving || !form.name.trim()} className="btn-primary">
@@ -156,13 +319,16 @@ export default function AdminTournamentsPage() {
                       {t.is_current && (
                         <span className="badge bg-brand-600/20 text-brand-400">Current</span>
                       )}
+                      <span className="badge bg-white/5 text-white/40">
+                        {(t.ruleset?.preset ?? "grassroots").replace("_", " ")}
+                      </span>
                     </div>
                     {t.description && (
                       <p className="text-xs text-white/30 mt-1">{t.description}</p>
                     )}
                     <p className="text-xs text-white/20 mt-1">{t.club_count ?? 0} clubs enrolled</p>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {canEdit && <div className="flex items-center gap-1.5 flex-shrink-0">
                     {!t.is_current && (
                       <button
                         onClick={() => setCurrent(t.id)}
@@ -178,7 +344,7 @@ export default function AdminTournamentsPage() {
                     <button onClick={() => setDeleteTarget(t)} className="p-1.5 rounded-lg text-white/30 hover:text-red-400 hover:bg-red-400/10 transition-colors">
                       <Trash2 size={14} />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               </div>
             ))}
@@ -193,5 +359,34 @@ export default function AdminTournamentsPage() {
       )}
     </div>
   </>
+  );
+}
+
+function RuleSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="input"
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }

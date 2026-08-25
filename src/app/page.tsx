@@ -220,8 +220,8 @@ export default async function HomePage() {
       </section>
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-          <div className="lg:col-span-3">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 lg:items-stretch">
+          <div className="lg:col-span-3 flex flex-col">
             <div className="flex items-center justify-between mb-6">
               <h2 className="section-title">Upcoming Fixtures</h2>
               <Link href="/fixtures" className="text-sm text-brand-400 hover:text-brand-300 flex items-center gap-1">
@@ -229,7 +229,7 @@ export default async function HomePage() {
               </Link>
             </div>
             {upcomingFixtures.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
                 {upcomingFixtures.map((f) => (
                   <FixtureCard key={f.id} fixture={f} />
                 ))}
@@ -245,24 +245,29 @@ export default async function HomePage() {
             )}
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-6">
               <h2 className="section-title">League Table</h2>
               <Link href="/table" className="text-sm text-brand-400 hover:text-brand-300 flex items-center gap-1">
                 Full table <ArrowRight size={14} />
               </Link>
             </div>
-            {table ? (
-              <StandingsTable standings={{ ...table, table: table.table.slice(0, 8) }} compact />
-            ) : (
-              <EmptyState
-                icon={BarChart3}
-                title="Standings Coming Soon"
-                message="The table updates after each completed match."
-                action={{ label: "View Full Table", href: "/table" }}
-                size="sm"
-              />
-            )}
+            <div className="flex-1 min-h-0 flex flex-col">
+              {table ? (
+                <StandingsTable
+                  standings={{ ...table, table: table.table.slice(0, 8) }}
+                  compact
+                />
+              ) : (
+                <EmptyState
+                  icon={BarChart3}
+                  title="Standings Coming Soon"
+                  message="The table updates after each completed match."
+                  action={{ label: "View Full Table", href: "/table" }}
+                  size="sm"
+                />
+              )}
+            </div>
           </div>
         </div>
       </section>

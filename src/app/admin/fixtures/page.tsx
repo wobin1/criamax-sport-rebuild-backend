@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { fixtures as fixturesApi, clubs as clubsApi, tournaments, DROPDOWN_PAGE_SIZE, PAGE_SIZE } from "@/lib/api";
+import { fixtures as fixturesApi, clubs as clubsApi, tournaments, DROPDOWN_PAGE_SIZE, PAGE_SIZE, errorMessage } from "@/lib/api";
 import type { Fixture, FixtureStatus, Club, Tournament } from "@/types";
 import { Plus, Trash2, Calendar, Zap, Eye } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import StatusSelect from "@/components/ui/StatusSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 import { formatDate, formatTime, getStatusColor, cn } from "@/lib/utils";
 
 export default function AdminFixturesPage() {
+  const { error: toastError, success: toastSuccess } = useToast();
   const [fixtureList, setFixtureList] = useState<Fixture[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -25,6 +28,7 @@ export default function AdminFixturesPage() {
 
   const load = useCallback(async (pageOffset = 0) => {
     setLoading(true);
+    setError("");
     try {
       const [t, cl] = await Promise.allSettled([
         tournaments.current(),
@@ -33,16 +37,23 @@ export default function AdminFixturesPage() {
       const tid = t.status === "fulfilled" ? t.value.id : undefined;
       if (t.status === "fulfilled") setTournament(t.value);
       if (cl.status === "fulfilled") setClubList(cl.value.items);
-      const fl = await fixturesApi
-        .list({ tournament_id: tid }, { limit: PAGE_SIZE, offset: pageOffset })
-        .catch(() => ({ items: [], total: 0, limit: PAGE_SIZE, offset: pageOffset, has_more: false }));
+      const fl = await fixturesApi.list(
+        { tournament_id: tid },
+        { limit: PAGE_SIZE, offset: pageOffset }
+      );
       setFixtureList(fl.items);
       setTotal(fl.total);
       setOffset(fl.offset);
+    } catch (e: unknown) {
+      const msg = errorMessage(e, "Could not load fixtures");
+      setError(msg);
+      toastError(msg);
+      setFixtureList([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toastError]);
 
   useEffect(() => { load(0); }, [load]);
 
@@ -54,8 +65,9 @@ export default function AdminFixturesPage() {
       await load(0);
       setShowForm(false);
       setForm({ home_club_id: "", away_club_id: "", match_date: "", match_time: "", round: "", venue: "", status: "scheduled" });
-    } catch (e: any) {
-      setError(e.message);
+      toastSuccess("Fixture created");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Could not create fixture"));
     } finally {
       setSaving(false);
     }
@@ -63,15 +75,25 @@ export default function AdminFixturesPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    await fixturesApi.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    const nextOffset = fixtureList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
-    await load(nextOffset);
+    try {
+      await fixturesApi.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      const nextOffset = fixtureList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
+      await load(nextOffset);
+      toastSuccess("Fixture deleted");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not delete fixture"));
+      setDeleteTarget(null);
+    }
   }
 
   async function updateStatus(id: string, status: string) {
-    await fixturesApi.update(id, { status: status as Fixture["status"] });
-    await load(offset);
+    try {
+      await fixturesApi.update(id, { status: status as Fixture["status"] });
+      await load(offset);
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not update status"));
+    }
   }
 
   return (
@@ -167,15 +189,17 @@ export default function AdminFixturesPage() {
                 {f.status === "live" || f.status === "completed" ? (
                   <span className="text-sm font-bold text-white/60 tabular-nums">{f.home_score}–{f.away_score}</span>
                 ) : null}
-                <select
-                  value={f.status}
-                  onChange={e => updateStatus(f.id, e.target.value)}
-                  className={cn("text-xs rounded-lg px-2 py-1 border bg-transparent font-medium cursor-pointer", getStatusColor(f.status))}
-                >
-                  {["scheduled","live","completed","postponed","cancelled"].map(s => (
-                    <option key={s} value={s} className="bg-dark-700 text-white">{s}</option>
-                  ))}
-                </select>
+                {f.status === "live" || f.status === "completed" ? (
+                  <span className={cn("inline-flex items-center gap-1.5 text-xs rounded-lg px-2.5 py-1 border font-medium capitalize", getStatusColor(f.status))}>
+                    {f.status === "live" && <span className="live-dot" />}
+                    {f.status}
+                  </span>
+                ) : (
+                  <StatusSelect
+                    value={f.status}
+                    onChange={(status) => updateStatus(f.id, status)}
+                  />
+                )}
                 {f.status === "live" && (
                   <Link href={`/admin/live-entry/${f.id}`} className="p-1.5 rounded-lg text-green-400 hover:bg-green-400/10 transition-colors">
                     <Zap size={14} />

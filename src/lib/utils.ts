@@ -21,11 +21,11 @@ export function formatTime(timeStr: string | null): string {
 
 export function getStatusColor(status: string): string {
   switch (status) {
-    case "live":       return "text-green-400 bg-green-400/10";
-    case "completed":  return "text-gray-400 bg-gray-400/10";
-    case "postponed":  return "text-yellow-400 bg-yellow-400/10";
-    case "cancelled":  return "text-red-400 bg-red-400/10";
-    default:           return "text-brand-400 bg-brand-400/10";
+    case "live":       return "text-green-300 bg-green-500/10 border-green-500/25";
+    case "completed":  return "text-white/45 bg-white/5 border-white/10";
+    case "postponed":  return "text-amber-300 bg-amber-500/10 border-amber-500/25";
+    case "cancelled":  return "text-red-300 bg-red-500/10 border-red-500/25";
+    default:           return "text-brand-300 bg-brand-500/10 border-brand-500/25";
   }
 }
 

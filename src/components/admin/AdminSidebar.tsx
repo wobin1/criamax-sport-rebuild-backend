@@ -7,7 +7,7 @@ import {
   Newspaper, Radio, LogOut, Zap, LayoutGrid, UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { clearTokens } from "@/lib/auth";
+import { logout } from "@/lib/auth";
 import { canManageAccounts } from "@/lib/roles";
 import type { User } from "@/types";
 
@@ -41,8 +41,8 @@ export default function AdminSidebar({ user }: { user?: User | null }) {
     (l) => !("accountsOnly" in l && l.accountsOnly) || showAccounts
   );
 
-  function handleLogout() {
-    clearTokens();
+  async function handleLogout() {
+    await logout();
     router.replace("/admin/login");
   }
 

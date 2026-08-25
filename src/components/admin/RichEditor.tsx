@@ -25,8 +25,8 @@ import {
   ImageIcon,
   Loader2,
 } from "lucide-react";
-import { media as mediaApi } from "@/lib/api";
-import Toast from "@/components/ui/Toast";
+import { media as mediaApi, errorMessage } from "@/lib/api";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface RichEditorProps {
   value: string;
@@ -75,7 +75,7 @@ export default function RichEditor({
 }: RichEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
+  const { error: toastError } = useToast();
 
   const editor = useEditor({
     extensions: [
@@ -106,19 +106,18 @@ export default function RichEditor({
 
   const handleImageFile = useCallback(
     async (file: File) => {
-      setUploadError("");
       setUploading(true);
       try {
         const { url } = await mediaApi.upload(file);
         editor?.chain().focus().setImage({ src: url, alt: file.name }).run();
-      } catch (err: any) {
-        setUploadError(err.message ?? "Upload failed");
+      } catch (err: unknown) {
+        toastError(errorMessage(err, "Upload failed"));
       } finally {
         setUploading(false);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     },
-    [editor]
+    [editor, toastError]
   );
 
   const addLink = useCallback(() => {
@@ -227,7 +226,6 @@ export default function RichEditor({
           }}
         />
       </div>
-      <Toast message={uploadError} onClose={() => setUploadError("")} />
 
       {/* ── Editor area ─────────────────────────────────────────── */}
       <div className="px-5 py-4 min-h-[280px]">

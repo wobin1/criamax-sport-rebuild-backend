@@ -1,7 +1,13 @@
 import Link from "next/link";
-import { news as newsApi, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/api";
+import {
+  news as newsApi,
+  offsetFromPage,
+  PAGE_SIZE,
+  errorMessage,
+} from "@/lib/api";
 import { Newspaper } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
+import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
 
 export const metadata = { title: "News" };
@@ -14,16 +20,23 @@ export default async function NewsPage({
 }) {
   const page = Math.max(1, Number(searchParams.page) || 1);
   const offset = offsetFromPage(page);
-  const result = await newsApi
-    .list(PAGE_SIZE, offset)
-    .catch((e) => {
-      console.error("[news] fetch failed:", e);
-      return emptyPage();
-    });
-  const items = result?.items ?? [];
-  const total = result?.total ?? 0;
-  const limit = result?.limit ?? PAGE_SIZE;
-  const pageOffset = result?.offset ?? offset;
+
+  let loadError: string | null = null;
+  let items: Awaited<ReturnType<typeof newsApi.list>>["items"] = [];
+  let total = 0;
+  let limit = PAGE_SIZE;
+  let pageOffset = offset;
+
+  try {
+    const result = await newsApi.list(PAGE_SIZE, offset);
+    items = result.items;
+    total = result.total;
+    limit = result.limit;
+    pageOffset = result.offset;
+  } catch (e) {
+    console.error("[news] fetch failed:", e);
+    loadError = errorMessage(e, "Could not load news right now.");
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
@@ -34,7 +47,9 @@ export default async function NewsPage({
         <h1 className="section-title">News</h1>
       </div>
 
-      {items.length === 0 ? (
+      {loadError ? (
+        <LoadError title="Couldn't load news" message={loadError} />
+      ) : items.length === 0 ? (
         <EmptyState
           icon={Newspaper}
           title="No Articles Published Yet"
@@ -72,7 +87,9 @@ export default async function NewsPage({
                   {article.title}
                 </h2>
                 {article.excerpt && (
-                  <p className="text-xs text-white/40 line-clamp-2">{article.excerpt}</p>
+                  <p className="text-xs text-white/40 line-clamp-2">
+                    {article.excerpt}
+                  </p>
                 )}
               </Link>
             ))}

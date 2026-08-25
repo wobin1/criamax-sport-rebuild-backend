@@ -2,6 +2,7 @@ import { clubs as clubsApi, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/a
 import { notFound } from "next/navigation";
 import AdminDetailChrome from "@/components/admin/AdminDetailChrome";
 import ClubDetailView from "@/components/clubs/ClubDetailView";
+import type { Paginated, Player } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,9 @@ export default async function AdminClubDetailPage({
 
   const page = Math.max(1, Number(searchParams.page) || 1);
   const offset = offsetFromPage(page);
-  const squad = await clubsApi
+  const squad: Paginated<Player> = await clubsApi
     .squad(params.id, { limit: PAGE_SIZE, offset })
-    .catch(() => emptyPage());
+    .catch((): Paginated<Player> => emptyPage<Player>());
 
   return (
     <AdminDetailChrome

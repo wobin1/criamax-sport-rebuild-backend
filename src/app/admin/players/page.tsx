@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { players as playersApi, clubs as clubsApi, media as mediaApi, DROPDOWN_PAGE_SIZE, PAGE_SIZE } from "@/lib/api";
+import { players as playersApi, clubs as clubsApi, media as mediaApi, DROPDOWN_PAGE_SIZE, PAGE_SIZE, errorMessage } from "@/lib/api";
 import type { Player, Club } from "@/types";
 import { Plus, Trash2, Pencil, Users, Eye, ImageIcon, Loader2, X } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const POSITIONS = ["goalkeeper", "defender", "midfielder", "forward"];
 const FEET = ["left", "right", "both"];
@@ -30,6 +31,7 @@ const emptyForm = {
 export default function AdminPlayersPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { error: toastError, success: toastSuccess } = useToast();
   const [playerList, setPlayerList] = useState<Player[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -57,10 +59,17 @@ export default function AdminPlayersPage() {
       setTotal(pl.total);
       setOffset(pl.offset);
       setClubList(cl.items);
+      setError("");
+    } catch (e: unknown) {
+      const msg = errorMessage(e, "Could not load players");
+      setError(msg);
+      toastError(msg);
+      setPlayerList([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [filterClub]);
+  }, [filterClub, toastError]);
 
   useEffect(() => {
     load(0, filterClub);
@@ -117,8 +126,8 @@ export default function AdminPlayersPage() {
     try {
       const { url } = await mediaApi.upload(file);
       setField("photo_url", url);
-    } catch (e: any) {
-      setError(e.message ?? "Photo upload failed");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Photo upload failed"));
     } finally {
       setPhotoUploading(false);
       if (photoInputRef.current) photoInputRef.current.value = "";
@@ -152,8 +161,9 @@ export default function AdminPlayersPage() {
       }
       await load(0);
       setShowForm(false);
-    } catch (e: any) {
-      setError(e.message ?? "Failed to save player");
+      toastSuccess(editing ? "Player updated" : "Player created");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Failed to save player"));
     } finally {
       setSaving(false);
     }
@@ -161,10 +171,16 @@ export default function AdminPlayersPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    await playersApi.delete(deleteTarget.id);
-    setDeleteTarget(null);
-    const nextOffset = playerList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
-    await load(nextOffset);
+    try {
+      await playersApi.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      const nextOffset = playerList.length === 1 && offset > 0 ? Math.max(0, offset - PAGE_SIZE) : offset;
+      await load(nextOffset);
+      toastSuccess("Player deleted");
+    } catch (e: unknown) {
+      toastError(errorMessage(e, "Could not delete player"));
+      setDeleteTarget(null);
+    }
   }
 
   return (

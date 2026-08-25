@@ -3,10 +3,19 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { fixtures as fixturesApi, events as eventsApi, clubs, DROPDOWN_PAGE_SIZE } from "@/lib/api";
+import {
+  ApiError,
+  fixtures as fixturesApi,
+  events as eventsApi,
+  clubs,
+  DROPDOWN_PAGE_SIZE,
+  type PolicyDecisionDetail,
+} from "@/lib/api";
 import MatchClock from "@/components/public/MatchClock";
+import ConfirmModal from "@/components/ui/ConfirmModal";
+import OverridePrompt from "@/components/admin/OverridePrompt";
 import { useMatchClock } from "@/hooks/useMatchClock";
-import type { ClockAction, Fixture, MatchEvent, Player, EventType } from "@/types";
+import type { AuditEntry, ClockAction, Fixture, MatchEvent, Player, EventType } from "@/types";
 import { cn, periodChipLabel } from "@/lib/utils";
 import { CheckCircle, Trash2 } from "lucide-react";
 
@@ -15,14 +24,23 @@ const QUICK_EVENTS: { type: EventType; label: string; emoji: string }[] = [
   { type: "own_goal",       label: "Own Goal",   emoji: "🔴" },
   { type: "yellow_card",    label: "Yellow",     emoji: "🟨" },
   { type: "red_card",       label: "Red",        emoji: "🟥" },
+  { type: "substitution_in",  label: "Sub In",     emoji: "↗️" },
+  { type: "substitution_out", label: "Sub Out",    emoji: "↙️" },
   { type: "penalty_scored", label: "Penalty",    emoji: "⚽✓" },
   { type: "penalty_missed", label: "Missed Pen", emoji: "✗" },
 ];
+
+interface PendingPolicy {
+  detail: PolicyDecisionDetail;
+  acknowledge: () => void;
+  override: (reason: string) => void;
+}
 
 export default function LiveEntryPage() {
   const { id: fixtureId } = useParams<{ id: string }>();
   const [fixture, setFixture] = useState<Fixture | null>(null);
   const [events, setEvents] = useState<MatchEvent[]>([]);
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [homePlayers, setHomePlayers] = useState<Player[]>([]);
   const [awayPlayers, setAwayPlayers] = useState<Player[]>([]);
   const [selectedClub, setSelectedClub] = useState<string>("");
@@ -34,18 +52,47 @@ export default function LiveEntryPage() {
   const [submitting, setSubmitting] = useState(false);
   const [clockBusy, setClockBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<MatchEvent | null>(null);
+  const [confirmClockAction, setConfirmClockAction] = useState<ClockAction | null>(null);
+  const [pendingPolicy, setPendingPolicy] = useState<PendingPolicy | null>(null);
+  const [pendingEvent, setPendingEvent] = useState<{
+    key: string;
+    fingerprint: string;
+  } | null>(null);
   const clockLabel = useMatchClock(fixture);
 
   useEffect(() => {
-    fixturesApi.get(fixtureId).then(setFixture);
-    eventsApi.listByFixture(fixtureId, { limit: DROPDOWN_PAGE_SIZE }).then((page) => setEvents(page.items));
+    let cancelled = false;
+    async function load() {
+      setLoadError("");
+      try {
+        const [nextFixture, eventPage, auditPage] = await Promise.all([
+          fixturesApi.get(fixtureId),
+          eventsApi.listByFixture(fixtureId, { limit: DROPDOWN_PAGE_SIZE }),
+          fixturesApi.getAudit(fixtureId, { limit: 20 }),
+        ]);
+        const [homePage, awayPage] = await Promise.all([
+          clubs.squad(nextFixture.home_club.id, { limit: DROPDOWN_PAGE_SIZE }),
+          clubs.squad(nextFixture.away_club.id, { limit: DROPDOWN_PAGE_SIZE }),
+        ]);
+        if (cancelled) return;
+        setFixture(nextFixture);
+        setEvents(eventPage.items);
+        setAuditEntries(auditPage.items);
+        setHomePlayers(homePage.items);
+        setAwayPlayers(awayPage.items);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "Failed to load match");
+        }
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, [fixtureId]);
-
-  useEffect(() => {
-    if (!fixture) return;
-    clubs.squad(fixture.home_club.id, { limit: DROPDOWN_PAGE_SIZE }).then((page) => setHomePlayers(page.items));
-    clubs.squad(fixture.away_club.id, { limit: DROPDOWN_PAGE_SIZE }).then((page) => setAwayPlayers(page.items));
-  }, [fixture]);
 
   // Keep event minute in sync with the running clock unless admin typed over it recently.
   useEffect(() => {
@@ -75,11 +122,54 @@ export default function LiveEntryPage() {
     setTimeout(() => setToast(null), 2500);
   }
 
-  async function runClock(action: ClockAction, extra?: { minute?: number; stoppage_minutes?: number }) {
+  function handlePolicy(
+    error: unknown,
+    acknowledge: (code: string) => void,
+    override: (reason: string) => void
+  ): boolean {
+    if (!(error instanceof ApiError)) return false;
+    const detail = error.detail as Partial<PolicyDecisionDetail> | null;
+    if (!detail || detail.type !== "policy_decision" || !detail.message || !detail.code) {
+      return false;
+    }
+    const decision = detail as PolicyDecisionDetail;
+    if (decision.level === "warn" || decision.can_override) {
+      setPendingPolicy({
+        detail: decision,
+        acknowledge: () => {
+          setPendingPolicy(null);
+          acknowledge(decision.code);
+        },
+        override: (reason) => {
+          setPendingPolicy(null);
+          override(reason);
+        },
+      });
+      return true;
+    }
+    return false;
+  }
+
+  async function runClock(
+    action: ClockAction,
+    extra?: { minute?: number; stoppage_minutes?: number },
+    policy?: {
+      acknowledged_warnings?: string[];
+      override?: boolean;
+      override_reason?: string;
+    }
+  ) {
     setClockBusy(true);
     try {
-      const updated = await fixturesApi.updateClock(fixtureId, { action, ...extra });
+      const updated = await fixturesApi.updateClock(fixtureId, {
+        action,
+        ...extra,
+        ...policy,
+      });
       setFixture(updated);
+      const auditPage = await fixturesApi.getAudit(fixtureId, { limit: 20 });
+      setAuditEntries(auditPage.items);
+      setPendingPolicy(null);
       showToast(
         action === "start_1h" ? "1st half started"
           : action === "ht" ? "Half-time"
@@ -89,7 +179,20 @@ export default function LiveEntryPage() {
           : "Stoppage set"
       );
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : "Clock update failed");
+      const handled = handlePolicy(
+        err,
+        (code) =>
+          runClock(action, extra, {
+            acknowledged_warnings: [
+              ...(policy?.acknowledged_warnings ?? []),
+              code,
+            ],
+          }),
+        (reason) => runClock(action, extra, { override: true, override_reason: reason })
+      );
+      if (!handled) {
+        showToast(err instanceof Error ? err.message : "Clock update failed");
+      }
     } finally {
       setClockBusy(false);
     }
@@ -97,6 +200,29 @@ export default function LiveEntryPage() {
 
   async function handleSubmit() {
     if (!selectedClub || !selectedType) return;
+    const fingerprint = JSON.stringify({
+      fixtureId,
+      selectedClub,
+      selectedPlayer,
+      selectedType,
+      minute,
+    });
+    const clientEventId =
+      pendingEvent?.fingerprint === fingerprint
+        ? pendingEvent.key
+        : crypto.randomUUID();
+    setPendingEvent({ key: clientEventId, fingerprint });
+    await submitEvent(clientEventId);
+  }
+
+  async function submitEvent(
+    clientEventId: string,
+    policy?: {
+      acknowledged_warnings?: string[];
+      override?: boolean;
+      override_reason?: string;
+    }
+  ) {
     setSubmitting(true);
     try {
       const event = await eventsApi.create({
@@ -105,30 +231,92 @@ export default function LiveEntryPage() {
         player_id: selectedPlayer || undefined,
         event_type: selectedType,
         minute,
+        client_event_id: clientEventId,
+        ...policy,
       });
-      setEvents((prev) => [...prev, event]);
+      const [refreshedEvents, auditPage] = await Promise.all([
+        eventsApi.listByFixture(fixtureId, { limit: DROPDOWN_PAGE_SIZE }),
+        fixturesApi.getAudit(fixtureId, { limit: 20 }),
+      ]);
+      setEvents(refreshedEvents.items);
+      setAuditEntries(auditPage.items);
       const updated = await fixturesApi.get(fixtureId);
       setFixture(updated);
+      setPendingEvent(null);
+      setPendingPolicy(null);
       showToast("Event recorded!");
       setSelectedPlayer("");
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : "Failed to record event");
+      const handled = handlePolicy(
+        err,
+        (code) =>
+          submitEvent(clientEventId, {
+            acknowledged_warnings: [
+              ...(policy?.acknowledged_warnings ?? []),
+              code,
+            ],
+          }),
+        (reason) =>
+          submitEvent(clientEventId, {
+            override: true,
+            override_reason: reason,
+          })
+      );
+      if (!handled) {
+        showToast(err instanceof Error ? err.message : "Failed to record event");
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleDeleteEvent(eventId: string) {
-    await eventsApi.delete(eventId);
-    setEvents((prev) => prev.filter((e) => e.id !== eventId));
-    const updated = await fixturesApi.get(fixtureId);
-    setFixture(updated);
+  async function handleDeleteEvent(policy?: {
+    acknowledged_warning?: string;
+    override?: boolean;
+    override_reason?: string;
+  }) {
+    if (!deleteTarget) return;
+    setSubmitting(true);
+    try {
+      await eventsApi.delete(deleteTarget.id, policy);
+      const [eventPage, updated, auditPage] = await Promise.all([
+        eventsApi.listByFixture(fixtureId, { limit: DROPDOWN_PAGE_SIZE }),
+        fixturesApi.get(fixtureId),
+        fixturesApi.getAudit(fixtureId, { limit: 20 }),
+      ]);
+      setEvents(eventPage.items);
+      setFixture(updated);
+      setAuditEntries(auditPage.items);
+      setDeleteTarget(null);
+      showToast("Event deleted");
+    } catch (error: unknown) {
+      const handled = handlePolicy(
+        error,
+        (code) => handleDeleteEvent({ acknowledged_warning: code }),
+        (reason) =>
+          handleDeleteEvent({ override: true, override_reason: reason })
+      );
+      if (!handled) {
+        showToast(error instanceof Error ? error.message : "Could not delete event");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (!fixture) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark-900">
-        <div className="w-8 h-8 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
+        {loadError ? (
+          <div className="max-w-sm text-center">
+            <p className="text-sm text-red-400">{loadError}</p>
+            <button onClick={() => window.location.reload()} className="btn-secondary mt-4">
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="w-8 h-8 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
+        )}
       </div>
     );
   }
@@ -139,6 +327,44 @@ export default function LiveEntryPage() {
 
   return (
     <div className="max-w-lg mx-auto pb-32 md:pb-0">
+      {deleteTarget && (
+        <ConfirmModal
+          title="Delete match event"
+          message={`Delete this ${deleteTarget.event_type.replace("_", " ")} at ${deleteTarget.minute}′? The score will be recalculated and the deletion audited.`}
+          confirmLabel="Delete event"
+          onConfirm={handleDeleteEvent}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+      {confirmClockAction === "ft" && (
+        <ConfirmModal
+          title="End this match?"
+          message="Full-time locks the normal event flow. Later corrections may require confirmation or an audited administrator override."
+          confirmLabel="Set full-time"
+          onConfirm={() => {
+            setConfirmClockAction(null);
+            runClock("ft");
+          }}
+          onCancel={() => setConfirmClockAction(null)}
+        />
+      )}
+      {pendingPolicy?.detail.level === "warn" && (
+        <ConfirmModal
+          title="Confirm unusual action"
+          message={pendingPolicy.detail.message}
+          confirmLabel="Continue"
+          onConfirm={pendingPolicy.acknowledge}
+          onCancel={() => setPendingPolicy(null)}
+        />
+      )}
+      {pendingPolicy?.detail.level === "block" &&
+        pendingPolicy.detail.can_override && (
+          <OverridePrompt
+            message={pendingPolicy.detail.message}
+            onConfirm={pendingPolicy.override}
+            onCancel={() => setPendingPolicy(null)}
+          />
+        )}
       {toast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl bg-dark-700 border border-white/10 shadow-2xl text-sm font-medium text-white animate-fade-in">
           <CheckCircle size={16} className="text-green-400" />
@@ -192,7 +418,7 @@ export default function LiveEntryPage() {
           <PeriodButton
             label="Full-time"
             disabled={clockBusy || period === "full_time" || fixture.status === "completed"}
-            onClick={() => runClock("ft")}
+            onClick={() => setConfirmClockAction("ft")}
           />
         </div>
 
@@ -293,7 +519,10 @@ export default function LiveEntryPage() {
 
         {selectedClub && (
           <div>
-            <label className="label">Player (optional)</label>
+            <label className="label">
+              Player
+              {fixture.ruleset_snapshot?.require_player_on_events ? " *" : " (optional)"}
+            </label>
             <select
               value={selectedPlayer}
               onChange={(e) => setSelectedPlayer(e.target.value)}
@@ -346,15 +575,54 @@ export default function LiveEntryPage() {
                 <span className="text-sm">{e.event_type === "goal" ? "⚽" : e.event_type === "yellow_card" ? "🟨" : e.event_type === "red_card" ? "🟥" : "•"}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-white/70 truncate">{e.player_name ?? "—"}</p>
-                  <p className="text-[10px] text-white/30">{e.club_name}</p>
+                  <p className="text-[10px] text-white/30">
+                    {e.club_name}{e.source_event_id ? " · automatic" : ""}
+                  </p>
                 </div>
-                <button
-                  onClick={() => handleDeleteEvent(e.id)}
-                  className="p-1.5 rounded-lg text-white/20 hover:text-red-400 hover:bg-red-400/10 transition-colors"
-                  aria-label="Delete event"
-                >
-                  <Trash2 size={13} />
-                </button>
+                {!e.source_event_id && (
+                  <button
+                    onClick={() => setDeleteTarget(e)}
+                    className="p-1.5 rounded-lg text-white/20 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                    aria-label="Delete event"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card mt-4">
+        <h3 className="text-sm font-semibold text-white mb-3">Audit trail</h3>
+        {auditEntries.length === 0 ? (
+          <p className="text-xs text-white/30 text-center py-4">
+            No audited match actions yet
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {auditEntries.map((entry) => (
+              <div
+                key={entry.id}
+                className="border-b border-white/5 pb-2 last:border-0 last:pb-0"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-white/60">
+                    {entry.action.replaceAll(".", " ")}
+                  </p>
+                  <time className="text-[10px] text-white/25">
+                    {new Date(entry.created_at).toLocaleString("en-GB")}
+                  </time>
+                </div>
+                <p className="mt-0.5 text-[11px] text-white/30">
+                  {entry.actor_name ?? "Former user"} · {entry.actor_role ?? "unknown role"}
+                </p>
+                {entry.reason && (
+                  <p className="mt-1 text-[11px] text-amber-300/70">
+                    Override: {entry.reason}
+                  </p>
+                )}
               </div>
             ))}
           </div>

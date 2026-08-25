@@ -1,8 +1,17 @@
-import { fixtures as fixturesApi, tournaments, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/api";
+import {
+  fixtures as fixturesApi,
+  tournaments,
+  emptyPage,
+  offsetFromPage,
+  PAGE_SIZE,
+  errorMessage,
+  ApiError,
+} from "@/lib/api";
 import FixtureCard from "@/components/public/FixtureCard";
-import type { Fixture } from "@/types";
+import type { Fixture, Paginated } from "@/types";
 import { Calendar } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
+import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
 
 export const metadata = { title: "Fixtures" };
@@ -28,19 +37,24 @@ export default async function FixturesPage({
   const page = Math.max(1, Number(searchParams.page) || 1);
   const offset = offsetFromPage(page);
   let tournamentName = "";
-  let result = emptyPage<Fixture>();
+  let result: Paginated<Fixture> = emptyPage<Fixture>();
+  let loadError: string | null = null;
 
   try {
-    const current = await tournaments.current();
-    tournamentName = current.name;
+    const current = await tournaments.current().catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    });
+    if (current) tournamentName = current.name;
     result = await fixturesApi.list(
-      { tournament_id: current.id, status: "scheduled" },
+      {
+        tournament_id: current?.id,
+        status: "scheduled",
+      },
       { limit: PAGE_SIZE, offset }
     );
-  } catch {
-    result = await fixturesApi
-      .list({ status: "scheduled" }, { limit: PAGE_SIZE, offset })
-      .catch(() => emptyPage());
+  } catch (e) {
+    loadError = errorMessage(e, "Could not load fixtures right now.");
   }
 
   const grouped = groupByRound(result.items);
@@ -60,7 +74,9 @@ export default async function FixturesPage({
         </div>
       </div>
 
-      {rounds.length === 0 ? (
+      {loadError ? (
+        <LoadError title="Couldn't load fixtures" message={loadError} />
+      ) : rounds.length === 0 ? (
         <EmptyState
           icon={Calendar}
           title="No Fixtures Scheduled Yet"

@@ -1,8 +1,16 @@
 import Link from "next/link";
-import { clubs as clubsApi, emptyPage, offsetFromPage, PAGE_SIZE } from "@/lib/api";
+import {
+  clubs as clubsApi,
+  offsetFromPage,
+  PAGE_SIZE,
+  errorMessage,
+  emptyPage,
+} from "@/lib/api";
 import { Shield } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
+import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
+import type { Club, Paginated } from "@/types";
 
 export const metadata = { title: "Clubs" };
 export const dynamic = "force-dynamic";
@@ -14,9 +22,15 @@ export default async function ClubsPage({
 }) {
   const page = Math.max(1, Number(searchParams.page) || 1);
   const offset = offsetFromPage(page);
-  const result = await clubsApi
-    .list(true, { limit: PAGE_SIZE, offset })
-    .catch(() => emptyPage());
+
+  let loadError: string | null = null;
+  let result: Paginated<Club> = emptyPage<Club>();
+
+  try {
+    result = await clubsApi.list(true, { limit: PAGE_SIZE, offset });
+  } catch (e) {
+    loadError = errorMessage(e, "Could not load clubs right now.");
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
@@ -27,7 +41,9 @@ export default async function ClubsPage({
         <h1 className="section-title">Clubs</h1>
       </div>
 
-      {result.items.length === 0 ? (
+      {loadError ? (
+        <LoadError title="Couldn't load clubs" message={loadError} />
+      ) : result.items.length === 0 ? (
         <EmptyState
           icon={Shield}
           title="No Clubs Registered Yet"
@@ -63,7 +79,9 @@ export default async function ClubsPage({
                     {club.name}
                   </p>
                   {club.home_ground && (
-                    <p className="text-xs text-white/30 mt-0.5">{club.home_ground}</p>
+                    <p className="text-xs text-white/30 mt-0.5">
+                      {club.home_ground}
+                    </p>
                   )}
                 </div>
               </Link>

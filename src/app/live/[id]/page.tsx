@@ -4,13 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import MatchClock from "@/components/public/MatchClock";
+import { events as eventsApi, fixtures as fixturesApi } from "@/lib/api";
 import { cn, getEventIcon, periodChipLabel } from "@/lib/utils";
 import type { Fixture, MatchEvent, WsPayload } from "@/types";
 import { AlertCircle } from "lucide-react";
 
+const POLL_INTERVAL_MS = 5000;
+const POLL_AFTER_DISCONNECT_MS = 3000;
+
 function wsBaseUrl() {
   const http = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-  return http.replace(/^https/i, "wss").replace(/^http/i, "ws");
+  return `${http.replace(/^https/i, "wss").replace(/^http/i, "ws").replace(/\/$/, "")}/v1`;
 }
 
 export default function LiveMatchPage() {
@@ -18,8 +22,10 @@ export default function LiveMatchPage() {
   const [fixture, setFixture] = useState<Fixture | null>(null);
   const [events, setEvents] = useState<MatchEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scoreFlash, setScoreFlash] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
   const prevScoreRef = useRef<string | null>(null);
@@ -28,6 +34,12 @@ export default function LiveMatchPage() {
     let cancelled = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let pingTimer: ReturnType<typeof setInterval> | undefined;
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+    let pollDelayTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function markUpdated(serverTime?: string) {
+      setLastUpdated(serverTime ? new Date(serverTime) : new Date());
+    }
 
     function applyFixture(next: Fixture) {
       const key = `${next.home_score}-${next.away_score}`;
@@ -39,11 +51,71 @@ export default function LiveMatchPage() {
       setFixture(next);
     }
 
+    function mergeEvents(nextEvents: MatchEvent[]) {
+      setEvents((prev) => {
+        const byId = new Map(prev.map((event) => [event.id, event]));
+        for (const event of nextEvents) {
+          byId.set(event.id, event);
+        }
+        return Array.from(byId.values()).sort((a, b) => {
+          if (a.minute !== b.minute) return a.minute - b.minute;
+          return (a.extra_time_minute ?? 0) - (b.extra_time_minute ?? 0);
+        });
+      });
+    }
+
+    async function pollSnapshot() {
+      try {
+        const [nextFixture, page] = await Promise.all([
+          fixturesApi.get(id),
+          eventsApi.listByFixture(id, { limit: 500 }),
+        ]);
+        if (cancelled) return;
+        applyFixture(nextFixture);
+        mergeEvents(page.items);
+        markUpdated();
+        setError(null);
+      } catch (pollError: unknown) {
+        if (!cancelled && retryRef.current > 2) {
+          setError(
+            pollError instanceof Error
+              ? pollError.message
+              : "Live updates unavailable. Retrying…"
+          );
+        }
+      }
+    }
+
+    function stopPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      if (pollDelayTimer) clearTimeout(pollDelayTimer);
+      pollTimer = undefined;
+      pollDelayTimer = undefined;
+      setPolling(false);
+    }
+
+    function startPolling() {
+      if (cancelled || pollTimer) return;
+      setPolling(true);
+      pollDelayTimer = setTimeout(() => {
+        if (cancelled) return;
+        void pollSnapshot();
+        pollTimer = setInterval(() => {
+          void pollSnapshot();
+        }, POLL_INTERVAL_MS);
+      }, POLL_AFTER_DISCONNECT_MS);
+    }
+
     function applyPayload(payload: WsPayload) {
+      if (payload.type === "heartbeat") {
+        markUpdated(payload.server_time);
+        return;
+      }
       if (payload.type === "init") {
         applyFixture(payload.fixture);
         setEvents(payload.events ?? []);
         setError(null);
+        markUpdated(payload.server_time);
       } else if (payload.type === "event") {
         if (payload.fixture) {
           applyFixture(payload.fixture);
@@ -63,6 +135,7 @@ export default function LiveMatchPage() {
           if (prev.some((e) => e.id === payload.event.id)) return prev;
           return [...prev, payload.event];
         });
+        markUpdated(payload.server_time);
       } else if (payload.type === "score_update") {
         if (payload.fixture) {
           applyFixture(payload.fixture);
@@ -77,8 +150,10 @@ export default function LiveMatchPage() {
               : prev
           );
         }
+        markUpdated(payload.server_time);
       } else if (payload.type === "clock_update") {
         applyFixture(payload.fixture);
+        markUpdated(payload.server_time);
       }
     }
 
@@ -93,6 +168,7 @@ export default function LiveMatchPage() {
         setConnected(true);
         setError(null);
         retryRef.current = 0;
+        stopPolling();
         pingTimer = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send("ping");
@@ -104,6 +180,7 @@ export default function LiveMatchPage() {
         setConnected(false);
         if (pingTimer) clearInterval(pingTimer);
         if (cancelled) return;
+        startPolling();
         const delay = Math.min(8000, 1000 * 2 ** retryRef.current);
         retryRef.current += 1;
         reconnectTimer = setTimeout(connect, delay);
@@ -111,7 +188,7 @@ export default function LiveMatchPage() {
 
       ws.onerror = () => {
         if (retryRef.current > 2) {
-          setError("Live connection unstable. Retrying…");
+          setError("Live connection unstable. Falling back to refresh…");
         }
       };
 
@@ -124,12 +201,15 @@ export default function LiveMatchPage() {
       };
     }
 
+    // Seed from HTTP so the board is useful even before the socket opens.
+    void pollSnapshot();
     connect();
 
     return () => {
       cancelled = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (pingTimer) clearInterval(pingTimer);
+      stopPolling();
       wsRef.current?.close();
       wsRef.current = null;
     };
@@ -158,11 +238,13 @@ export default function LiveMatchPage() {
 
   const periodLabel = periodChipLabel(fixture.period);
   const isMatchLive = fixture.status === "live";
+  const stale =
+    lastUpdated != null && Date.now() - lastUpdated.getTime() > 15_000 && !connected;
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 animate-fade-in">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between mb-6 gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           {isMatchLive ? (
             <>
               <span className="live-dot" />
@@ -182,10 +264,24 @@ export default function LiveMatchPage() {
           ) : connected ? (
             <span className="text-xs text-white/40">Connected</span>
           ) : (
-            <span className="text-xs text-amber-400/80">Reconnecting…</span>
+            <span className="text-xs text-amber-400/80">
+              {polling ? "Refreshing…" : "Reconnecting…"}
+            </span>
+          )}
+          {stale && (
+            <span className="text-[10px] uppercase tracking-wider text-amber-300/80">
+              May be stale
+            </span>
           )}
         </div>
-        <span className="text-xs text-white/30">{fixture.tournament_name}</span>
+        <div className="text-right">
+          <span className="block text-xs text-white/30">{fixture.tournament_name}</span>
+          {lastUpdated && (
+            <span className="block text-[10px] text-white/20 mt-0.5">
+              Updated {lastUpdated.toLocaleTimeString("en-GB")}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="card mb-6 relative overflow-hidden">
@@ -193,6 +289,7 @@ export default function LiveMatchPage() {
           <ClubBlock club={fixture.home_club} />
           <div className="flex flex-col items-center gap-2">
             <div
+              aria-live="polite"
               className={cn(
                 "flex items-center gap-3 transition-transform duration-300",
                 scoreFlash && "scale-110"
@@ -233,6 +330,10 @@ export default function LiveMatchPage() {
           <ClubBlock club={fixture.away_club} />
         </div>
       </div>
+
+      {error && (
+        <p className="mb-4 text-center text-xs text-amber-300/80">{error}</p>
+      )}
 
       <div className="card">
         <h3 className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-4">
