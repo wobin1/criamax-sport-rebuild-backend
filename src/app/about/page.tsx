@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Trophy, Star, Users, Zap, Mail, Phone, Facebook, Instagram } from "lucide-react";
+import { PAGE_DESCRIPTIONS, pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "About Us",
-  description:
-    "Crimax Sports is Kaduna's premier grassroots football tournament — raising the bar for competitive local football in Nigeria.",
-};
+  description: PAGE_DESCRIPTIONS.about,
+  path: "/about",
+});
 
 const PILLARS = [
   {
@@ -209,7 +210,7 @@ export default function AboutPage() {
                 <a
                   href="https://www.facebook.com/profile.php?id=61583523904121"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-brand-600/20 text-white/50 hover:text-brand-400 text-sm transition-colors"
                 >
                   <Facebook size={15} className="flex-shrink-0" />
@@ -218,7 +219,7 @@ export default function AboutPage() {
                 <a
                   href="https://www.instagram.com/crimax_sports1/"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-brand-600/20 text-white/50 hover:text-brand-400 text-sm transition-colors"
                 >
                   <Instagram size={15} className="flex-shrink-0" />

@@ -13,9 +13,27 @@ import { Calendar } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
+import type { Metadata } from "next";
+import {
+  listingPageMeta,
+  PAGE_DESCRIPTIONS,
+  pageFromSearchParams,
+} from "@/lib/seo";
 
-export const metadata = { title: "Fixtures" };
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  return listingPageMeta({
+    title: "Fixtures",
+    description: PAGE_DESCRIPTIONS.fixtures,
+    path: "/fixtures",
+    page: pageFromSearchParams(searchParams),
+  });
+}
 
 function groupByRound(fixtures: Fixture[]): Record<string, Fixture[]> {
   return fixtures.reduce(

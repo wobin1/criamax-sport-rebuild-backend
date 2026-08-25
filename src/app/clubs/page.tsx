@@ -11,9 +11,27 @@ import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
 import type { Club, Paginated } from "@/types";
+import type { Metadata } from "next";
+import {
+  listingPageMeta,
+  PAGE_DESCRIPTIONS,
+  pageFromSearchParams,
+} from "@/lib/seo";
 
-export const metadata = { title: "Clubs" };
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  return listingPageMeta({
+    title: "Clubs",
+    description: PAGE_DESCRIPTIONS.clubs,
+    path: "/clubs",
+    page: pageFromSearchParams(searchParams),
+  });
+}
 
 export default async function ClubsPage({
   searchParams,

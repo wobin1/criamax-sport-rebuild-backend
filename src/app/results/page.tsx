@@ -13,9 +13,27 @@ import { CheckCircle } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
+import type { Metadata } from "next";
+import {
+  listingPageMeta,
+  PAGE_DESCRIPTIONS,
+  pageFromSearchParams,
+} from "@/lib/seo";
 
-export const metadata = { title: "Results" };
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  return listingPageMeta({
+    title: "Results",
+    description: PAGE_DESCRIPTIONS.results,
+    path: "/results",
+    page: pageFromSearchParams(searchParams),
+  });
+}
 
 function groupByRound(fixtures: Fixture[]): Record<string, Fixture[]> {
   return fixtures.reduce((acc, f) => {

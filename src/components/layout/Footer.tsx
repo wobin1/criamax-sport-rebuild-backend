@@ -64,7 +64,7 @@ export default function Footer() {
               <a
                 href="https://www.facebook.com/profile.php?id=61583523904121"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="w-9 h-9 rounded-xl bg-white/5 hover:bg-brand-600/20 flex items-center justify-center text-white/40 hover:text-brand-400 transition-colors"
                 aria-label="Facebook"
               >
@@ -73,7 +73,7 @@ export default function Footer() {
               <a
                 href="https://www.instagram.com/crimax_sports1/"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="w-9 h-9 rounded-xl bg-white/5 hover:bg-brand-600/20 flex items-center justify-center text-white/40 hover:text-brand-400 transition-colors"
                 aria-label="Instagram"
               >

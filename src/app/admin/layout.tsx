@@ -3,6 +3,13 @@ import AdminGuard from "@/components/admin/AdminGuard";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s | Admin — Crimax Sports" },
+  description: "Crimax Sports admin",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+    googleBot: { index: false, follow: false, noimageindex: true },
+  },
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

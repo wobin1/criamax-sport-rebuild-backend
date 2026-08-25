@@ -8,8 +8,13 @@ import StandingsTable from "@/components/public/StandingsTable";
 import { BarChart3 } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
+import { PAGE_DESCRIPTIONS, pageMeta } from "@/lib/seo";
 
-export const metadata = { title: "League Table" };
+export const metadata = pageMeta({
+  title: "League Table",
+  description: PAGE_DESCRIPTIONS.table,
+  path: "/table",
+});
 export const revalidate = 60;
 
 export default async function TablePage() {

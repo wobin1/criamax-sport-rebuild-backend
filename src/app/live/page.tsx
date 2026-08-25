@@ -9,9 +9,27 @@ import LiveListClient from "@/components/public/LiveListClient";
 import LoadError from "@/components/ui/LoadError";
 import type { Fixture, Paginated } from "@/types";
 import { Radio } from "lucide-react";
+import type { Metadata } from "next";
+import {
+  listingPageMeta,
+  PAGE_DESCRIPTIONS,
+  pageFromSearchParams,
+} from "@/lib/seo";
 
-export const metadata = { title: "Live Scores" };
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  return listingPageMeta({
+    title: "Live Scores",
+    description: PAGE_DESCRIPTIONS.live,
+    path: "/live",
+    page: pageFromSearchParams(searchParams),
+  });
+}
 
 export default async function LivePage({
   searchParams,

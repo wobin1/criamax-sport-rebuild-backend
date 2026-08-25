@@ -9,9 +9,27 @@ import { Newspaper } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
+import type { Metadata } from "next";
+import {
+  listingPageMeta,
+  PAGE_DESCRIPTIONS,
+  pageFromSearchParams,
+} from "@/lib/seo";
 
-export const metadata = { title: "News" };
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: { page?: string };
+}): Promise<Metadata> {
+  return listingPageMeta({
+    title: "News",
+    description: PAGE_DESCRIPTIONS.news,
+    path: "/news",
+    page: pageFromSearchParams(searchParams),
+  });
+}
 
 export default async function NewsPage({
   searchParams,

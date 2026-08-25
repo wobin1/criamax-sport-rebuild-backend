@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ArrowLeft, MapPin } from "lucide-react";
 import FixtureLineupSection from "@/components/lineups/FixtureLineupSection";
 import MatchClock from "@/components/public/MatchClock";
+import { fixtureHeading } from "@/lib/seo";
 import { formatDate, formatTime, getStatusColor, cn } from "@/lib/utils";
 import type { Fixture, FixtureLineups } from "@/types";
 
@@ -34,6 +35,8 @@ export default function FixtureDetailView({
           <ArrowLeft size={13} /> {backLabel}
         </Link>
       )}
+
+      <h1 className="sr-only">{fixtureHeading(fixture)}</h1>
 
       <div className="card mb-10">
         <div className="mb-6 flex items-center justify-between">

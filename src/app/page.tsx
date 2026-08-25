@@ -4,6 +4,14 @@ import EmptyState from "@/components/ui/EmptyState";
 import { fixtures, standings, tournaments, news } from "@/lib/api";
 import FixtureCard from "@/components/public/FixtureCard";
 import StandingsTable from "@/components/public/StandingsTable";
+import { pageMeta, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
+
+export const metadata = pageMeta({
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  path: "/",
+  absoluteTitle: true,
+});
 
 async function getData() {
   try {
