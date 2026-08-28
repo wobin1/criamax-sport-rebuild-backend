@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import DOMPurify from "isomorphic-dompurify";
 import type { NewsArticle } from "@/types";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 interface Props {
   article: NewsArticle;
@@ -21,7 +22,7 @@ export default function NewsArticleView({
   });
 
   return (
-    <div className="max-w-3xl mx-auto px-0 py-2 animate-fade-in">
+    <PageEnter className="max-w-3xl mx-auto px-0 py-2">
       {showBackLink && (
         <Link
           href={backHref}
@@ -74,6 +75,6 @@ export default function NewsArticleView({
         className="prose prose-invert max-w-none"
         dangerouslySetInnerHTML={{ __html: safeContent }}
       />
-    </div>
+    </PageEnter>
   );
 }

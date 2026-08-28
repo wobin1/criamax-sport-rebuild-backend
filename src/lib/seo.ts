@@ -7,7 +7,8 @@ export const SITE_DESCRIPTION =
 export const HTML_LANG = "en-NG";
 export const OG_LOCALE = "en_NG";
 export const CONTACT_EMAIL = "sports@crimax.ng";
-export const CONTACT_PHONE = "+2348144169123";
+export const CONTACT_PHONE = "+2348101440236";
+export const CONTACT_GMAIL_COMPOSE_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(CONTACT_EMAIL)}`;
 export const SOCIAL_SAME_AS = [
   "https://www.facebook.com/profile.php?id=61583523904121",
   "https://www.instagram.com/crimax_sports1/",

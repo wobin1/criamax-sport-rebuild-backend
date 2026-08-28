@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Zap, Eye, EyeOff } from "lucide-react";
 import { acceptInvite } from "@/lib/auth";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 function AcceptInviteForm() {
   const router = useRouter();
@@ -44,7 +45,7 @@ function AcceptInviteForm() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-dark-900 px-4">
-      <div className="w-full max-w-sm">
+      <PageEnter className="w-full max-w-sm">
         <div className="flex items-center justify-center gap-2.5 mb-8">
           <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center">
             <Zap size={20} className="text-white" />
@@ -122,7 +123,7 @@ function AcceptInviteForm() {
             </form>
           )}
         </div>
-      </div>
+      </PageEnter>
     </div>
   );
 }

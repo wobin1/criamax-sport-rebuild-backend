@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Zap, Eye, EyeOff } from "lucide-react";
 import { resetPassword } from "@/lib/auth";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 function ResetPasswordForm() {
   const params = useSearchParams();
@@ -49,7 +50,7 @@ function ResetPasswordForm() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-dark-900 px-4">
-      <div className="w-full max-w-sm">
+      <PageEnter className="w-full max-w-sm">
         <div className="flex items-center justify-center gap-2.5 mb-8">
           <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center">
             <Zap size={20} className="text-white" />
@@ -135,7 +136,7 @@ function ResetPasswordForm() {
             </>
           )}
         </div>
-      </div>
+      </PageEnter>
     </div>
   );
 }

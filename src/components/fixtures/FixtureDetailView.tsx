@@ -6,6 +6,7 @@ import MatchClock from "@/components/public/MatchClock";
 import { fixtureHeading } from "@/lib/seo";
 import { formatDate, formatTime, getStatusColor, cn } from "@/lib/utils";
 import type { Fixture, FixtureLineups } from "@/types";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 interface Props {
   fixture: Fixture;
@@ -26,7 +27,7 @@ export default function FixtureDetailView({
   const isDone = fixture.status === "completed";
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in px-0 py-2 sm:px-0">
+    <PageEnter className="mx-auto max-w-5xl px-0 py-2 sm:px-0">
       {showBackLink && (
         <Link
           href={backHref}
@@ -89,7 +90,7 @@ export default function FixtureDetailView({
       </div>
 
       <FixtureLineupSection lineups={lineups} />
-    </div>
+    </PageEnter>
   );
 }
 

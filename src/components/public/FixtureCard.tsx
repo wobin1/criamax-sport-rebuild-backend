@@ -20,7 +20,7 @@ export default function FixtureCard({ fixture }: Props) {
     <Link
       href={isLive ? `/live/${fixture.id}` : `/fixtures/${fixture.id}`}
       className={cn(
-        "block card hover:border-brand-500/30 hover:bg-dark-600 transition-all duration-200 group",
+        "block card hover:border-brand-500/30 hover:bg-dark-600 hover:-translate-y-1 hover:shadow-lg hover:shadow-brand-600/5 group",
         isLive && "border-green-500/20"
       )}
     >

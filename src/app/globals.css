@@ -68,7 +68,9 @@
   }
 
   .card {
-    @apply bg-dark-700 border border-white/5 rounded-2xl p-5;
+    @apply bg-dark-700 border border-white/5 rounded-2xl p-5
+           transition-[border-color,background-color,transform,box-shadow]
+           duration-300 ease-out;
   }
 
   .badge {
@@ -78,19 +80,23 @@
   .btn-primary {
     @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
            bg-brand-600 hover:bg-brand-500 text-white font-semibold
-           transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+           transition-all duration-200 ease-out
+           hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0;
   }
 
   .btn-secondary {
     @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
            bg-white/5 hover:bg-white/10 text-white font-semibold
-           border border-white/10 transition-colors duration-200;
+           border border-white/10 transition-all duration-200 ease-out
+           hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
   }
 
   .btn-danger {
     @apply inline-flex items-center gap-2 px-5 py-2.5 rounded-xl
            bg-red-600/20 hover:bg-red-600/30 text-red-400 font-semibold
-           border border-red-500/20 transition-colors duration-200;
+           border border-red-500/20 transition-all duration-200 ease-out
+           hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98];
   }
 
   .input {
@@ -157,5 +163,24 @@
   }
   .ProseMirror img.ProseMirror-selectednode {
     @apply ring-2 ring-brand-500 rounded-xl;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .card {
+    transition: none;
+  }
+
+  .btn-primary:hover,
+  .btn-secondary:hover,
+  .btn-danger:hover {
+    transform: none;
   }
 }

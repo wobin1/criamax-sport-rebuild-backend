@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Zap } from "lucide-react";
 import { forgotPassword } from "@/lib/auth";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -29,7 +30,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-dark-900 px-4">
-      <div className="w-full max-w-sm">
+      <PageEnter className="w-full max-w-sm">
         <div className="flex items-center justify-center gap-2.5 mb-8">
           <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center">
             <Zap size={20} className="text-white" />
@@ -91,7 +92,7 @@ export default function ForgotPasswordPage() {
             </>
           )}
         </div>
-      </div>
+      </PageEnter>
     </div>
   );
 }

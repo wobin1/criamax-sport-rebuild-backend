@@ -13,6 +13,7 @@ import { Calendar } from "lucide-react";
 import EmptyState from "@/components/ui/EmptyState";
 import LoadError from "@/components/ui/LoadError";
 import Pagination from "@/components/ui/Pagination";
+import { PageEnter, ScrollItem, ScrollReveal, ScrollStagger } from "@/components/ui/ScrollReveal";
 import type { Metadata } from "next";
 import {
   listingPageMeta,
@@ -79,8 +80,8 @@ export default async function FixturesPage({
   const rounds = Object.keys(grouped);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
-      <div className="flex items-center gap-3 mb-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <PageEnter className="flex items-center gap-3 mb-8">
         <div className="w-10 h-10 rounded-xl bg-brand-600/20 flex items-center justify-center">
           <Calendar size={20} className="text-brand-400" />
         </div>
@@ -90,39 +91,47 @@ export default async function FixturesPage({
             <p className="text-sm text-white/40 mt-0.5">{tournamentName}</p>
           )}
         </div>
-      </div>
+      </PageEnter>
 
       {loadError ? (
-        <LoadError title="Couldn't load fixtures" message={loadError} />
+        <PageEnter delay={0.08}>
+          <LoadError title="Couldn't load fixtures" message={loadError} />
+        </PageEnter>
       ) : rounds.length === 0 ? (
-        <EmptyState
-          icon={Calendar}
-          title="No Fixtures Scheduled Yet"
-          message="The matchday calendar is being finalised. Check back soon to see when your club is playing."
-          action={{ label: "See Results", href: "/results" }}
-        />
+        <PageEnter delay={0.08}>
+          <EmptyState
+            icon={Calendar}
+            title="No Fixtures Scheduled Yet"
+            message="The matchday calendar is being finalised. Check back soon to see when your club is playing."
+            action={{ label: "See Results", href: "/results" }}
+          />
+        </PageEnter>
       ) : (
         <>
           <div className="space-y-10">
             {rounds.map((round) => (
-              <div key={round}>
+              <ScrollReveal key={round}>
                 <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40 mb-4">
                   {round}
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <ScrollStagger className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {grouped[round].map((f) => (
-                    <FixtureCard key={f.id} fixture={f} />
+                    <ScrollItem key={f.id} className="h-full">
+                      <FixtureCard fixture={f} />
+                    </ScrollItem>
                   ))}
-                </div>
-              </div>
+                </ScrollStagger>
+              </ScrollReveal>
             ))}
           </div>
-          <Pagination
-            total={result.total}
-            limit={result.limit}
-            offset={result.offset}
-            basePath="/fixtures"
-          />
+          <ScrollReveal>
+            <Pagination
+              total={result.total}
+              limit={result.limit}
+              offset={result.offset}
+              basePath="/fixtures"
+            />
+          </ScrollReveal>
         </>
       )}
     </div>

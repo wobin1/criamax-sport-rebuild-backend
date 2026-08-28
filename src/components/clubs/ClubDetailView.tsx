@@ -2,6 +2,7 @@ import { MapPin, Calendar, Users, Shield } from "lucide-react";
 import type { Club, Paginated, Player } from "@/types";
 import ClubSquadSection from "@/components/players/ClubSquadSection";
 import Pagination from "@/components/ui/Pagination";
+import { PageEnter } from "@/components/ui/ScrollReveal";
 
 interface Props {
   club: Club;
@@ -14,7 +15,7 @@ interface Props {
 
 export default function ClubDetailView({ club, squad, basePath, playerBasePath }: Props) {
   return (
-    <div className="max-w-4xl mx-auto px-0 sm:px-0 py-2 animate-fade-in">
+    <PageEnter className="max-w-4xl mx-auto px-0 sm:px-0 py-2">
       <div className="card mb-8">
         <div className="flex items-start gap-6">
           <div className="w-20 h-20 rounded-2xl bg-dark-600 border border-white/10 flex items-center justify-center overflow-hidden flex-shrink-0">
@@ -87,6 +88,6 @@ export default function ClubDetailView({ club, squad, basePath, playerBasePath }
         offset={squad.offset}
         basePath={basePath}
       />
-    </div>
+    </PageEnter>
   );
 }

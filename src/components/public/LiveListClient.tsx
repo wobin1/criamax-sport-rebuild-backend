@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import FixtureCard from "@/components/public/FixtureCard";
 import EmptyState from "@/components/ui/EmptyState";
 import Pagination from "@/components/ui/Pagination";
+import { PageEnter, ScrollItem, ScrollStagger } from "@/components/ui/ScrollReveal";
 import { fixtures as fixturesApi, PAGE_SIZE } from "@/lib/api";
 import type { Fixture, Paginated } from "@/types";
 import { Radio } from "lucide-react";
@@ -54,8 +55,8 @@ export default function LiveListClient({
   const stale = Date.now() - lastUpdated.getTime() > 20_000;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 animate-fade-in">
-      <div className="flex items-center gap-3 mb-8 flex-wrap">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <PageEnter className="flex items-center gap-3 mb-8 flex-wrap">
         <div className="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center">
           <Radio size={20} className="text-green-400" />
         </div>
@@ -78,7 +79,7 @@ export default function LiveListClient({
             </span>
           </div>
         )}
-      </div>
+      </PageEnter>
 
       {result.items.length === 0 ? (
         <EmptyState
@@ -89,10 +90,14 @@ export default function LiveListClient({
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-live="polite">
-            {result.items.map((f) => (
-              <FixtureCard key={f.id} fixture={f} />
-            ))}
+          <div aria-live="polite">
+            <ScrollStagger className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {result.items.map((f) => (
+                <ScrollItem key={f.id} className="h-full">
+                  <FixtureCard fixture={f} />
+                </ScrollItem>
+              ))}
+            </ScrollStagger>
           </div>
           <Pagination
             total={result.total}
