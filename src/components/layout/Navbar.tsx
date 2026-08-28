@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, X, Zap, Lock, LogOut } from "lucide-react";
+import { Menu, X, Zap, Lock, LogOut, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isLoggedIn, logout } from "@/lib/auth";
 import { EASE } from "@/components/ui/ScrollReveal";
@@ -84,15 +84,29 @@ export default function Navbar() {
 
           <div className="flex items-center gap-2">
             {adminLoggedIn ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="hidden md:flex items-center gap-2 px-3 h-8 rounded-lg text-sm font-medium text-white/50 hover:text-red-400 hover:bg-red-400/10 transition-colors"
-                title="Logout"
-              >
-                <LogOut size={14} />
-                Logout
-              </button>
+              <>
+                <Link
+                  href="/admin/dashboard"
+                  className={cn(
+                    "hidden md:flex items-center gap-2 px-3 h-8 rounded-lg text-sm font-medium transition-colors",
+                    pathname.startsWith("/admin")
+                      ? "text-white bg-brand-600/20"
+                      : "text-white/50 hover:text-white hover:bg-white/5"
+                  )}
+                >
+                  <LayoutDashboard size={14} />
+                  Dashboard
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="hidden md:flex items-center gap-2 px-3 h-8 rounded-lg text-sm font-medium text-white/50 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                  title="Logout"
+                >
+                  <LogOut size={14} />
+                  Logout
+                </button>
+              </>
             ) : (
               <Link
                 href="/admin/login"
@@ -142,14 +156,29 @@ export default function Navbar() {
                 </Link>
               ))}
               {adminLoggedIn ? (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-colors"
-                >
-                  <LogOut size={14} />
-                  Logout
-                </button>
+                <>
+                  <Link
+                    href="/admin/dashboard"
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      "flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium transition-colors",
+                      pathname.startsWith("/admin")
+                        ? "text-white bg-brand-600/20"
+                        : "text-white/60 hover:text-white hover:bg-white/5"
+                    )}
+                  >
+                    <LayoutDashboard size={14} />
+                    Dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                  >
+                    <LogOut size={14} />
+                    Logout
+                  </button>
+                </>
               ) : (
                 <Link
                   href="/admin/login"
