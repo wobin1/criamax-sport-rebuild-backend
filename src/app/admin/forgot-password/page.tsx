@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
                   <input
                     type="email"
                     className="input"
-                    placeholder="admin@crimax.ng"
+                    placeholder="admin@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
